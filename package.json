@@ -1,0 +1,11 @@
+{
+  "name": "argonauts",
+  "private": true,
+  "type": "module",
+  "workspaces": ["client", "server", "shared"],
+  "scripts": {
+    "dev:server": "npm run dev -w server",
+    "dev:client": "npm run dev -w client",
+    "db:migrate": "node db/run-migrations.js"
+  }
+}
