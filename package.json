@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "workspaces": ["client", "server", "shared"],
+  "overrides": {
+    "mysql2": "^3.24.6"
+  },
   "scripts": {
     "dev:server": "npm run dev -w server",
     "dev:client": "npm run dev -w client",
