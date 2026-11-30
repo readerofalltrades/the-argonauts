@@ -6,7 +6,21 @@ import { env } from '../server/src/config/env.js';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations');
 
-const conn = await mysql.createConnection({ ...env.db, multipleStatements: true });
+// MySQL restarts once while initialising a fresh volume, so retry the first connection.
+async function connectWithRetry(attempts = 30, delayMs = 1000) {
+  const retryable = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'PROTOCOL_CONNECTION_LOST']);
+  for (let i = 1; ; i++) {
+    try {
+      return await mysql.createConnection({ ...env.db, multipleStatements: true });
+    } catch (err) {
+      if (!retryable.has(err.code) || i >= attempts) throw err;
+      console.log(`Waiting for MySQL (${i}/${attempts})...`);
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
+}
+
+const conn = await connectWithRetry();
 
 try {
   await conn.query(`
