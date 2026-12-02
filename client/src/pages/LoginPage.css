@@ -1,0 +1,118 @@
+.sign-in-page {
+  --page-bg: #f5e8cd;
+  --card-bg: #fff9eb;
+  --page-text: #1d3947;
+  --accent: #e3a747;
+  --coastline: #987943;
+  --error-text: #953c30;
+
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: 1rem;
+  background: var(--page-bg);
+  color: var(--page-text);
+}
+
+@media (prefers-color-scheme: dark) {
+  .sign-in-page {
+    --page-bg: #102634;
+    --card-bg: #1d3947;
+    --page-text: #f5e8cd;
+    --accent: #f0bc62;
+    --coastline: #678e9e;
+    --error-text: #ffc3b3;
+  }
+}
+
+.sign-in-page .sign-in-card {
+  display: grid;
+  align-content: center;
+  width: min(100%, 604px);
+  min-height: 418px;
+  padding: 48px 48px 56px;
+  border: 1px solid color-mix(in srgb, var(--page-text) 30%, transparent);
+  border-radius: 20px;
+  background: var(--card-bg);
+  color: var(--page-text);
+  box-shadow: none;
+  text-align: center;
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.sign-in-wordmark {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.sign-in-rule {
+  width: 68px;
+  height: 5px;
+  margin: 18px auto 40px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.sign-in-card h1 {
+  margin: 0 0 54px;
+  font-size: 60px;
+  font-weight: 400;
+  line-height: 1.08;
+}
+
+.sign-in-action {
+  display: flex;
+  justify-content: center;
+}
+
+.sign-in-error {
+  margin: 1rem 0 0;
+  color: var(--error-text);
+  font: 0.875rem/1.5 system-ui, sans-serif;
+}
+
+.sign-in-coastline {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--coastline);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.17;
+  pointer-events: none;
+}
+
+.sign-in-coastline path {
+  vector-effect: non-scaling-stroke;
+}
+
+@media (max-width: 640px) {
+  .sign-in-page .sign-in-card {
+    min-height: auto;
+    padding: 32px 20px;
+    border-radius: 16px;
+  }
+
+  .sign-in-wordmark {
+    font-size: 22px;
+  }
+
+  .sign-in-rule {
+    width: 40px;
+    height: 3px;
+    margin: 10px auto 24px;
+  }
+
+  .sign-in-card h1 {
+    margin-bottom: 28px;
+    font-size: clamp(30px, 8.5vw, 48px);
+  }
+}

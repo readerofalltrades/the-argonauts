@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Navigate } from 'react-router';
 import { GoogleLogin } from '@react-oauth/google';
 import { useAuth } from '@/auth/authContext';
+import { Card, CardContent } from '@/components/ui/card';
+import './LoginPage.css';
+import SignInCoastline from './SignInCoastline.jsx';
 
 export default function LoginPage() {
   const { user, isLoading, loginWithGoogle } = useAuth();
@@ -21,19 +24,32 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen grid place-items-center bg-slate-950 text-slate-100">
-      <div className="text-center space-y-6">
-        <h1 className="text-3xl font-bold">The Argonauts</h1>
-        <p className="text-slate-400">Turn logged activity into consistent progress.</p>
-        <div className="flex justify-center">
-          <GoogleLogin
-            onSuccess={handleSuccess}
-            onError={() => setError('Google sign-in was cancelled or failed.')}
-            theme="filled_black"
-          />
-        </div>
-        {error && <p className="text-red-400">{error}</p>}
-      </div>
+    <main className="sign-in-page">
+      <SignInCoastline />
+      <Card
+        className="sign-in-card"
+        role="region"
+        aria-labelledby="sign-in-heading"
+      >
+        <CardContent className="px-0">
+          <p className="sign-in-wordmark">The Argonauts</p>
+          <div className="sign-in-rule" aria-hidden="true" />
+          <h1 id="sign-in-heading">Welcome aboard!</h1>
+
+          <div className="sign-in-action">
+            <GoogleLogin
+              onSuccess={handleSuccess}
+              onError={() => setError('Google sign-in failed. Please try again.')}
+              text="continue_with"
+              theme="outline"
+              size="large"
+              width="240"
+            />
+          </div>
+
+          {error && <p className="sign-in-error" role="alert">{error}</p>}
+        </CardContent>
+      </Card>
     </main>
   );
 }
