@@ -21,6 +21,8 @@ CREATE TABLE `User` (
   CONSTRAINT `chk_user_role` CHECK (`role` IN ('member','admin'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Kishan's tables (Event, ScoreCategory, GeneralEventConfig, CalendarEntry) are LOCKED; see kishan-schema/DESIGN-LOCK.md.
+
 -- Origin of an event: seeded with 'general' and 'personal'.
 CREATE TABLE `EventType` (
   `event_type_id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -53,24 +55,25 @@ CREATE TABLE `Event` (
   `objective`       TEXT NULL,
   `status`          VARCHAR(20)  NOT NULL DEFAULT 'draft',
   `start_at`        DATETIME NOT NULL,
-  `end_at`          DATETIME NULL,
-  `archived_at`     DATETIME NULL,   -- soft delete, used once an event has started
+  `end_at`          DATETIME NULL,          -- NULL = open-ended (e.g. the Pomodoro general event)
+  `archived_at`     DATETIME NULL,          -- soft delete; used once sessions exist
   `created_at`      DATETIME NOT NULL DEFAULT (UTC_TIMESTAMP()),
+  `updated_at`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,  -- server runs in UTC
   PRIMARY KEY (`event_id`),
   CONSTRAINT `fk_event_creator` FOREIGN KEY (`creator_user_id`) REFERENCES `User`(`user_id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_event_type`    FOREIGN KEY (`event_type_id`)   REFERENCES `EventType`(`event_type_id`) ON DELETE RESTRICT,
-  CONSTRAINT `chk_event_status` CHECK (`status` IN ('draft','active','closed')),
-  CONSTRAINT `chk_event_dates`  CHECK (`end_at` IS NULL OR `end_at` >= `start_at`)
+  CONSTRAINT `chk_event_status`   CHECK (`status` IN ('draft','active','closed')),
+  CONSTRAINT `chk_event_dates`    CHECK (`end_at` IS NULL OR `end_at` >= `start_at`),
+  CONSTRAINT `chk_event_archived` CHECK (`archived_at` IS NULL OR `status` = 'closed')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `ScoreCategory` (
   `score_category_id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `event_id`          BIGINT UNSIGNED NOT NULL,
-  `name`              VARCHAR(100) NOT NULL,
-  `category_options`  JSON NULL,
-  `scoring_rule`      JSON NOT NULL,
+  `category`          VARCHAR(50) NOT NULL,
+  `option_key`        VARCHAR(50) NOT NULL,
   PRIMARY KEY (`score_category_id`),
-  UNIQUE KEY `uq_scorecategory_event_name` (`event_id`, `name`),
+  UNIQUE KEY `uq_scorecategory_event_category` (`event_id`, `category`),
   CONSTRAINT `fk_scorecategory_event` FOREIGN KEY (`event_id`) REFERENCES `Event`(`event_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -81,7 +84,9 @@ CREATE TABLE `GeneralEventConfig` (
   `scoring_conf` JSON NOT NULL,
   PRIMARY KEY (`config_id`),
   UNIQUE KEY `uq_generalconfig_event` (`event_id`),
-  CONSTRAINT `fk_generalconfig_event` FOREIGN KEY (`event_id`) REFERENCES `Event`(`event_id`) ON DELETE CASCADE
+  CONSTRAINT `fk_generalconfig_event` FOREIGN KEY (`event_id`) REFERENCES `Event`(`event_id`) ON DELETE CASCADE,
+  CONSTRAINT `chk_generalconfig_json` CHECK (JSON_TYPE(`scoring_conf`) = 'OBJECT'
+                                         AND (`event_rules` IS NULL OR JSON_TYPE(`event_rules`) = 'OBJECT'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `EventParticipant` (
@@ -158,19 +163,23 @@ CREATE TABLE `Streak` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `CalendarEntry` (
-  `calendar_entry_id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `user_id`           BIGINT UNSIGNED NOT NULL,
-  `event_id`          BIGINT UNSIGNED NULL,   -- NULL = purely personal entry
-  `title`             VARCHAR(150) NOT NULL,
-  `description`       TEXT NULL,
-  `start_at`          DATETIME NOT NULL,
-  `end_at`            DATETIME NULL,
-  `reminder_at`       DATETIME NULL,
+  `calendar_entry_id`   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id`             BIGINT UNSIGNED NOT NULL,
+  `event_id`            BIGINT UNSIGNED NULL,
+  `title`               VARCHAR(150) NULL,
+  `description`         TEXT NULL,                    -- a personal note; allowed on both kinds
+  `start_at`            DATETIME NULL,
+  `end_at`              DATETIME NULL,
+  `reminder_offset_min` INT UNSIGNED NULL,            -- minutes before start; NULL = no reminder
   PRIMARY KEY (`calendar_entry_id`),
-  UNIQUE KEY `uq_calendar_user_event` (`user_id`, `event_id`),  -- an event is added once per user
+  UNIQUE KEY `uq_calendar_user_event` (`user_id`, `event_id`),   -- an event is added once per user; NULLs may repeat
   CONSTRAINT `fk_calendar_user`  FOREIGN KEY (`user_id`)  REFERENCES `User`(`user_id`)   ON DELETE RESTRICT,
-  CONSTRAINT `fk_calendar_event` FOREIGN KEY (`event_id`) REFERENCES `Event`(`event_id`) ON DELETE CASCADE,
-  CONSTRAINT `chk_calendar_dates` CHECK (`end_at` IS NULL OR `end_at` >= `start_at`)
+  CONSTRAINT `fk_calendar_event` FOREIGN KEY (`event_id`) REFERENCES `Event`(`event_id`) ON DELETE RESTRICT,
+  CONSTRAINT `chk_calendar_shape` CHECK (
+        (`event_id` IS NULL     AND `title` IS NOT NULL AND `start_at` IS NOT NULL)
+     OR (`event_id` IS NOT NULL AND `title` IS NULL     AND `start_at` IS NULL AND `end_at` IS NULL)),
+  CONSTRAINT `chk_calendar_dates`    CHECK (`end_at` IS NULL OR `end_at` >= `start_at`),
+  CONSTRAINT `chk_calendar_reminder` CHECK (`reminder_offset_min` IS NULL OR `reminder_offset_min` <= 10080)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `LeaderboardEntry` (

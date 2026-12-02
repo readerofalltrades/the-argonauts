@@ -16,5 +16,8 @@ INSERT INTO `Config` (`config_key`, `config_value`, `description`) VALUES
   ('streak.qualifying_ratio',       '0.8',  'Min completion ratio for a session to count toward a streak'),
   ('streak.breakpoints',            '[{"days":3,"multiplier":1.1},{"days":7,"multiplier":1.25},{"days":14,"multiplier":1.5}]', 'Streak length -> score multiplier'),
   ('streak.overtime_saves_per_week','1',    'Overtime saves allowed per ISO week (Asia/Dhaka)'),
-  ('events.min_exp_to_create',      '100',  'Placeholder EXP needed to create a personal event')
+  ('events.min_exp_to_create',      '50',   'EXP needed to create a personal event (admins exempt)'),
+  ('scoring.categories',
+   '{"duration":{"short":{"minutes":25,"points":20},"medium":{"minutes":50,"points":50},"long":{"minutes":90,"points":100}},"difficulty":{"easy":{"multiplier":1.0},"normal":{"multiplier":1.1},"hard":{"multiplier":1.25}}}',
+   'Presets a creator can pick for a personal event. duration is required, difficulty optional.')
 ON DUPLICATE KEY UPDATE `config_key` = `config_key`;
