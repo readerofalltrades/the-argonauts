@@ -1,6 +1,6 @@
 import { Route, Routes } from 'react-router';
 import ProtectedRoute from '@/auth/ProtectedRoute';
-import HomePage from '@/pages/HomePage';
+import ProfilePage from '@/pages/ProfilePage';
 import LoginPage from '@/pages/LoginPage';
 
 export default function App() {
@@ -8,7 +8,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route element={<ProtectedRoute />}>
-        <Route path="/" element={<HomePage />} />
+        <Route path="/" element={<ProfilePage />} />
       </Route>
     </Routes>
   );
