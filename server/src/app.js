@@ -2,12 +2,14 @@ import express from 'express';
 import { pool } from './db/pool.js';
 import { authRoutes } from './routes/authRoutes.js';
 import { sessionMiddleware } from './middleware/session.js';
+import { profileRoutes } from './routes/profileRoutes.js';
 
 export const app = express();
 
 app.use(express.json());
 app.use(sessionMiddleware);
 app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/profile', profileRoutes);
 
 app.get('/api/v1/health', async (_req, res) => {
   const [rows] = await pool.query('SELECT 1 AS ok');
