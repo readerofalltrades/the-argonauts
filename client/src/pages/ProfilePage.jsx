@@ -6,6 +6,8 @@ import './ProfilePage.css';
 import ProfileJournal from './ProfileJournal.jsx';
 import ProfileHeatmap from './ProfileHeatmap.jsx';
 import ProfileStreak from './ProfileStreak.jsx';
+import { Tabs } from 'radix-ui';
+import ProfileStatistics from './ProfileStatistics.jsx';
 
 export default function ProfilePage() {
   const { user, logout } = useAuth();
@@ -86,21 +88,26 @@ export default function ProfilePage() {
             </CardContent>
           </Card>
         </section>
-        <Card
-          className="profile-panel profile-journal"
-          role="region"
-          aria-labelledby="profile-journal-heading"
-        >
+        <Card className="profile-panel profile-journal">
           <CardContent className="profile-panel-content">
-            <div className="profile-journal-heading">
-              <h2 id="profile-journal-heading">Activity Journal</h2>
+            <Tabs.Root className="profile-tabs" defaultValue="journal">
+              <Tabs.List className="profile-tab-list" aria-label="Profile activity">
+                <Tabs.Trigger className="profile-tab" value="journal">
+                  Activity Journal
+                </Tabs.Trigger>
+                <Tabs.Trigger className="profile-tab" value="statistics">
+                  Statistics
+                </Tabs.Trigger>
+              </Tabs.List>
 
-              <Button type="button" variant="ghost" disabled>
-                Statistics
-              </Button>
-            </div>
+              <Tabs.Content value="journal">
+                <ProfileJournal userId={user.id} />
+              </Tabs.Content>
 
-            <ProfileJournal userId={user.id} />
+              <Tabs.Content value="statistics">
+                <ProfileStatistics userId={user.id} />
+              </Tabs.Content>
+            </Tabs.Root>
           </CardContent>
         </Card>
       </div>
