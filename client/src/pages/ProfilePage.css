@@ -89,47 +89,6 @@
   color: var(--profile-muted);
 }
 
-.profile-page .profile-sign-out {
-  border-color: var(--profile-muted);
-  border-radius: 0.5rem;
-  background: transparent;
-  color: var(--profile-text);
-  font-family: inherit;
-}
-
-.profile-page .profile-sign-out:hover {
-  background: var(--profile-bg);
-}
-
-.profile-topbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem 1.5rem;
-  max-width: 72rem;
-  margin: 0 auto 1.5rem;
-  padding: 0.875rem 1.25rem;
-  border-radius: 1rem;
-  background: var(--profile-surface);
-}
-
-.profile-wordmark {
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 1.25rem;
-}
-
-.profile-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem;
-}
-
-.profile-nav button {
-  font-family: inherit;
-}
-
 .profile-page .profile-browse {
   min-height: 2.5rem;
   padding-inline: 1rem;
