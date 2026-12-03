@@ -8,9 +8,10 @@ import ProfileHeatmap from './ProfileHeatmap.jsx';
 import ProfileStreak from './ProfileStreak.jsx';
 import { Tabs } from 'radix-ui';
 import ProfileStatistics from './ProfileStatistics.jsx';
+import SignedInNav from '@/components/SignedInNav';
 
 export default function ProfilePage() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
 
   const initials = user.displayName
@@ -25,26 +26,7 @@ export default function ProfilePage() {
 
   return (
     <main className="profile-page">
-      <header className="profile-topbar">
-        <span className="profile-wordmark">The Argonauts</span>
-
-        <nav className="profile-nav" aria-label="Main navigation">
-          {['Events', 'Calendar', 'Leaderboard', 'Friends'].map((label) => (
-            <Button key={label} type="button" variant="ghost" disabled>
-              {label}
-            </Button>
-          ))}
-
-          <Button
-            type="button"
-            variant="outline"
-            className="profile-sign-out"
-            onClick={logout}
-          >
-            Sign out
-          </Button>
-        </nav>
-      </header>
+      <SignedInNav />
 
       <div className="profile-layout">
         <Card className="profile-header">
