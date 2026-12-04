@@ -1,0 +1,100 @@
+import { z } from 'zod';
+import * as sessionService from '../services/sessionService.js';
+import { MAX_NAME_LENGTH } from '../services/sessionRules.js';
+
+const MAX_ID = 18446744073709551615n;
+
+function isValidId(value) {
+  return typeof value === 'string' && /^[1-9]\d{0,19}$/.test(value) && BigInt(value) <= MAX_ID;
+}
+
+const presetBody = z
+  .object({
+    name: z.string().trim().min(1).max(MAX_NAME_LENGTH),
+    workMinutes: z.number().int().min(1),
+    breakMinutes: z.number().int().min(0),
+  })
+  .refine(({ workMinutes, breakMinutes }) => breakMinutes <= workMinutes, {
+    path: ['breakMinutes'],
+    message: 'Break cannot be longer than the work time.',
+  });
+
+const startBody = z.object({ presetId: z.string().refine(isValidId) });
+
+// Turns expected service failures into JSON responses; anything else goes to Express.
+async function respond(res, work) {
+  try {
+    await work();
+  } catch (err) {
+    if (err instanceof sessionService.SessionError) {
+      return res.status(err.status).json({ error: err.code });
+    }
+    throw err;
+  }
+}
+
+function badId(res, param) {
+  return res.status(400).json({ error: `invalid_${param}` });
+}
+
+export async function getTimer(req, res) {
+  res.set('Cache-Control', 'no-store');
+  await respond(res, async () => {
+    res.json(await sessionService.getTimerState(req.user.user_id));
+  });
+}
+
+export async function createPreset(req, res) {
+  const parsed = presetBody.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'invalid_preset', issues: parsed.error.issues });
+  }
+  await respond(res, async () => {
+    res.status(201).json({ preset: await sessionService.createPreset(req.user.user_id, parsed.data) });
+  });
+}
+
+export async function updatePreset(req, res) {
+  if (!isValidId(req.params.presetId)) return badId(res, 'preset_id');
+  const parsed = presetBody.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'invalid_preset', issues: parsed.error.issues });
+  }
+  await respond(res, async () => {
+    const preset = await sessionService.updatePreset(req.user.user_id, req.params.presetId, parsed.data);
+    res.json({ preset });
+  });
+}
+
+export async function deletePreset(req, res) {
+  if (!isValidId(req.params.presetId)) return badId(res, 'preset_id');
+  await respond(res, async () => {
+    await sessionService.deletePreset(req.user.user_id, req.params.presetId);
+    res.status(204).end();
+  });
+}
+
+export async function startSession(req, res) {
+  const parsed = startBody.safeParse(req.body ?? {});
+  if (!parsed.success) return badId(res, 'preset_id');
+  await respond(res, async () => {
+    const session = await sessionService.startPomodoroSession(req.user.user_id, parsed.data.presetId);
+    res.status(201).json({ session, serverNow: new Date() });
+  });
+}
+
+export async function endSession(req, res) {
+  if (!isValidId(req.params.sessionId)) return badId(res, 'session_id');
+  await respond(res, async () => {
+    const session = await sessionService.endSession(req.user.user_id, req.params.sessionId);
+    res.json({ session, serverNow: new Date() });
+  });
+}
+
+export async function deleteSession(req, res) {
+  if (!isValidId(req.params.sessionId)) return badId(res, 'session_id');
+  await respond(res, async () => {
+    await sessionService.deleteSession(req.user.user_id, req.params.sessionId);
+    res.status(204).end();
+  });
+}
