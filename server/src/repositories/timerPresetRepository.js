@@ -44,7 +44,7 @@ export async function insertPreset(userId, { name, workMinutes, breakMinutes }, 
 export async function updatePreset(userId, presetId, { name, workMinutes, breakMinutes }, conn = pool) {
   const [result] = await conn.query(
     `UPDATE \`TimerPreset\`
-     SET name = ?, work_minutes = ?, break_minutes = ?, updated_at = UTC_TIMESTAMP()
+     SET name = ?, work_minutes = ?, break_minutes = ?
      WHERE preset_id = CAST(? AS UNSIGNED) AND user_id = ?`,
     [name, workMinutes, breakMinutes, presetId, userId],
   );

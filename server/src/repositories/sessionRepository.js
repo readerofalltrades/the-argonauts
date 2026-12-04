@@ -1,31 +1,37 @@
 import { pool } from '../db/pool.js';
 
+// Session columns from the schema diagram, plus planned_seconds (required by 001_init.sql for the
+// ratio) and preset_id (005). The preset's name and break come from TimerPreset through the FK.
+// hasScore says whether a ScoreRecord points at this session (session ── produces ── score_record).
 const SESSION_COLUMNS = `
-  CAST(session_id AS CHAR) AS sessionId,
-  CAST(event_id AS CHAR)   AS eventId,
-  CAST(preset_id AS CHAR)  AS presetId,
-  session_name     AS sessionName,
-  status,
-  started_at       AS startedAt,
-  ended_at         AS endedAt,
-  planned_seconds  AS plannedSeconds,
-  break_minutes    AS breakMinutes,
-  completion_ratio AS completionRatio,
-  deleted_at       AS deletedAt`;
+  CAST(s.session_id AS CHAR) AS sessionId,
+  CAST(s.user_id AS CHAR)    AS userId,
+  CAST(s.event_id AS CHAR)   AS eventId,
+  CAST(s.preset_id AS CHAR)  AS presetId,
+  p.name             AS presetName,
+  p.break_minutes    AS breakMinutes,
+  s.status,
+  s.started_at       AS startedAt,
+  s.ended_at         AS endedAt,
+  s.planned_seconds  AS plannedSeconds,
+  s.completion_ratio AS completionRatio,
+  EXISTS (SELECT 1 FROM \`ScoreRecord\` r WHERE r.session_id = s.session_id) AS hasScore`;
 
 function toSession(row) {
   if (!row) return null;
   return {
     ...row,
     completionRatio: row.completionRatio === null ? null : Number(row.completionRatio),
+    hasScore: Boolean(row.hasScore),
   };
 }
 
 // Pass forUpdate inside a transaction to lock the row until commit.
 export async function findActiveSession(userId, conn = pool, { forUpdate = false } = {}) {
   const [rows] = await conn.query(
-    `SELECT ${SESSION_COLUMNS} FROM \`Session\`
-     WHERE user_id = ? AND status = 'active'${forUpdate ? ' FOR UPDATE' : ''}`,
+    `SELECT ${SESSION_COLUMNS} FROM \`Session\` s
+     LEFT JOIN \`TimerPreset\` p ON p.preset_id = s.preset_id
+     WHERE s.user_id = ? AND s.status = 'active'${forUpdate ? ' FOR UPDATE OF s' : ''}`,
     [userId],
   );
   return toSession(rows[0]);
@@ -33,20 +39,20 @@ export async function findActiveSession(userId, conn = pool, { forUpdate = false
 
 export async function findUserSession(userId, sessionId, conn = pool, { forUpdate = false } = {}) {
   const [rows] = await conn.query(
-    `SELECT ${SESSION_COLUMNS} FROM \`Session\`
-     WHERE session_id = CAST(? AS UNSIGNED) AND user_id = ?${forUpdate ? ' FOR UPDATE' : ''}`,
+    `SELECT ${SESSION_COLUMNS} FROM \`Session\` s
+     LEFT JOIN \`TimerPreset\` p ON p.preset_id = s.preset_id
+     WHERE s.session_id = CAST(? AS UNSIGNED) AND s.user_id = ?${forUpdate ? ' FOR UPDATE OF s' : ''}`,
     [sessionId, userId],
   );
   return toSession(rows[0]);
 }
 
-// The most recent ended session, deleted or not. A deleted one still counts as "most recent",
-// so deleting it never exposes an older session to the timer's delete button.
 export async function findLastEndedSession(userId, conn = pool) {
   const [rows] = await conn.query(
-    `SELECT ${SESSION_COLUMNS} FROM \`Session\`
-     WHERE user_id = ? AND status <> 'active'
-     ORDER BY ended_at DESC, session_id DESC
+    `SELECT ${SESSION_COLUMNS} FROM \`Session\` s
+     LEFT JOIN \`TimerPreset\` p ON p.preset_id = s.preset_id
+     WHERE s.user_id = ? AND s.status <> 'active'
+     ORDER BY s.ended_at DESC, s.session_id DESC
      LIMIT 1`,
     [userId],
   );
@@ -54,11 +60,11 @@ export async function findLastEndedSession(userId, conn = pool) {
 }
 
 // Throws ER_DUP_ENTRY if the user already has an active session (uq_session_one_active_per_user).
-export async function insertSession(conn, { userId, eventId, presetId, sessionName, startedAt, plannedSeconds, breakMinutes }) {
+export async function insertSession(conn, { userId, eventId, presetId, startedAt, plannedSeconds }) {
   const [result] = await conn.query(
-    `INSERT INTO \`Session\` (user_id, event_id, preset_id, session_name, status, started_at, planned_seconds, break_minutes)
-     VALUES (?, ?, CAST(? AS UNSIGNED), ?, 'active', ?, ?, ?)`,
-    [userId, eventId, presetId, sessionName, startedAt, plannedSeconds, breakMinutes],
+    `INSERT INTO \`Session\` (user_id, event_id, preset_id, status, started_at, planned_seconds)
+     VALUES (?, ?, CAST(? AS UNSIGNED), 'active', ?, ?)`,
+    [userId, eventId, presetId, startedAt, plannedSeconds],
   );
   return String(result.insertId);
 }
@@ -73,13 +79,12 @@ export async function markSessionEnded(conn, sessionId, { endedAt, status, compl
   return result.affectedRows > 0;
 }
 
-// Soft delete: wipes the details, keeps everything scoring needs.
-export async function markSessionDeleted(conn, sessionId, deletedAt) {
+// Hard delete. fk_score_session (ON DELETE RESTRICT) also refuses this if a score exists.
+export async function deleteSession(conn, userId, sessionId) {
   const [result] = await conn.query(
-    `UPDATE \`Session\`
-     SET deleted_at = ?, preset_id = NULL, session_name = NULL, tag = NULL
-     WHERE session_id = CAST(? AS UNSIGNED) AND status <> 'active' AND deleted_at IS NULL`,
-    [deletedAt, sessionId],
+    `DELETE FROM \`Session\`
+     WHERE session_id = CAST(? AS UNSIGNED) AND user_id = ? AND status <> 'active'`,
+    [sessionId, userId],
   );
   return result.affectedRows > 0;
 }

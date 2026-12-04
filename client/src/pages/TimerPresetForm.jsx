@@ -12,6 +12,7 @@ const serverErrors = {
   break_longer_than_work: 'Break cannot be longer than the work time.',
   preset_limit_reached: 'You already have the maximum number of timers.',
   preset_not_found: 'This timer no longer exists. Reload the page.',
+  preset_in_use: 'This timer is running. Edit it after the session ends.',
 };
 
 function validate(nameText, workText, breakText, { minWorkMinutes, maxWorkMinutes, maxNameLength }) {

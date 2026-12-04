@@ -17,7 +17,7 @@ const startErrors = {
   pomodoro_not_configured: 'The Pomodoro event isn’t set up yet.',
   event_not_ongoing: 'The Pomodoro event isn’t open right now.',
   preset_not_found: 'This timer no longer exists. Reload the page.',
-  settings_out_of_range: 'This timer’s work time is above the current limit. Edit it first.',
+  work_out_of_range: 'This timer’s work time is above the current limit. Edit it first.',
 };
 
 // One preset as a full timer. `busy` = another timer's session is running.
@@ -48,9 +48,9 @@ export default function TimerCard({
 
   const idle = phase.name === 'idle';
   const locked = busy || !idle; // edit and close only while nothing runs here or elsewhere
-  // While running, show the session's own copy of the settings (the preset may differ after an edit).
+  // While running, the work time is the session's own planned length.
   const workMinutes = session ? session.plannedSeconds / 60 : preset.workMinutes;
-  const breakMinutes = session ? session.breakMinutes : preset.breakMinutes;
+  const breakMinutes = preset.breakMinutes;
   const fractionDone = phase.totalMs > 0 ? 1 - phase.remainingMs / phase.totalMs : 0;
   const titleId = `timer-${preset.presetId}-title`;
 
@@ -59,7 +59,7 @@ export default function TimerCard({
       <CardContent className="timer-card-content">
         <div className="timer-card-header">
           <div className="timer-title">
-            <h2 id={titleId}>{session?.sessionName ?? preset.name}</h2>
+            <h2 id={titleId}>{preset.name}</h2>
             <p className="timer-muted">
               {workMinutes} min work
               {breakMinutes > 0 ? ` · ${breakMinutes} min break` : ' · no break'}

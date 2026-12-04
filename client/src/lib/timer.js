@@ -17,7 +17,7 @@ export function formatDuration(totalSeconds) {
 // What one timer card is doing right now.
 // focus: this card's session is running. break: the break after this card's completed session.
 // idle: ready to start. skippedBreakId: a session whose break the user skipped.
-// The break length comes from the session itself, so editing a preset never changes a running break.
+// The break length comes from the session's preset (joined by the server); edits are locked while it runs.
 export function getCardPhase(state, preset, serverNowMs, skippedBreakId) {
   const { activeSession, lastSession } = state;
 

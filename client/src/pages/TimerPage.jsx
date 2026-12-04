@@ -27,7 +27,7 @@ function useNow() {
   return now;
 }
 
-// Shown until the session is deleted; after that the card disappears.
+// The member's most recent ended session. Delete is offered only while it has no score.
 function LastSession({ session, disabled, onChanged }) {
   const [confirming, setConfirming] = useState(false);
   const remove = useMutation({
@@ -44,7 +44,7 @@ function LastSession({ session, disabled, onChanged }) {
       <CardContent className="timer-card-content timer-last">
         <h2>Last session</h2>
         <p>
-          <strong>{session.sessionName ?? 'Session'}</strong>
+          <strong>{session.presetName ?? 'Session'}</strong>
           {' · '}
           {completed ? 'Completed' : 'Ended early'}
         </p>
@@ -183,7 +183,6 @@ export default function TimerPage() {
   }
 
   const startError = start.error?.body?.error;
-  const showLast = data.lastSession && !data.lastSession.deletedAt;
 
   return (
     <div className="timer-page">
@@ -242,7 +241,7 @@ export default function TimerPage() {
           )}
         </div>
 
-        {showLast && (
+        {data.lastSession && (
           <aside className="timer-side" aria-label="Last session">
             <LastSession
               key={data.lastSession.sessionId}

@@ -40,7 +40,7 @@ LIMIT 1;
 
 SET @pomodoro_id := IF(ROW_COUNT() = 1, LAST_INSERT_ID(), NULL);
 
--- duration_mode 'user_defined': members set their own work length (TimerSetting) instead of
+-- duration_mode 'user_defined': members set their own work length on the timer instead of
 -- picking from duration_tiers. Scoring for this mode is decided in the scoring level.
 INSERT INTO `GeneralEventConfig` (`event_id`, `event_rules`, `scoring_conf`)
 SELECT @pomodoro_id, NULL, JSON_OBJECT('duration_mode', 'user_defined')

@@ -94,7 +94,7 @@ export async function endSession(req, res) {
 export async function deleteSession(req, res) {
   if (!isValidId(req.params.sessionId)) return badId(res, 'session_id');
   await respond(res, async () => {
-    await sessionService.deleteLatestSession(req.user.user_id, req.params.sessionId);
+    await sessionService.deleteSession(req.user.user_id, req.params.sessionId);
     res.status(204).end();
   });
 }

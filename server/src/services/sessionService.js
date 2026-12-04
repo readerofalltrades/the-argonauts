@@ -1,6 +1,6 @@
 import { withTransaction } from '../db/withTransaction.js';
 import { getConfigValue } from '../repositories/configRepository.js';
-import { findEventPhase, joinEvent } from '../repositories/participationRepository.js';
+import { findEventPhase, joinEvent } from '../repositories/eventParticipantRepository.js';
 import * as sessionRepository from '../repositories/sessionRepository.js';
 import * as presetRepository from '../repositories/timerPresetRepository.js';
 import {
@@ -9,9 +9,10 @@ import {
   MAX_NAME_LENGTH,
   MAX_PRESETS,
   MIN_WORK_MINUTES,
-  canDeleteFromTimer,
+  canDeleteSession,
   computeSessionEnd,
   isPastPlannedEnd,
+  isValidWorkMinutes,
   toWholeSecond,
   validatePreset,
 } from './sessionRules.js';
@@ -81,14 +82,9 @@ export async function getTimerState(userId) {
       serverNow: new Date(),
       available: phase === 'ongoing',
       presets,
-      limits: {
-        minWorkMinutes: MIN_WORK_MINUTES,
-        maxWorkMinutes,
-        maxPresets: MAX_PRESETS,
-        maxNameLength: MAX_NAME_LENGTH,
-      },
+      limits: { minWorkMinutes: MIN_WORK_MINUTES, maxWorkMinutes, maxPresets: MAX_PRESETS, maxNameLength: MAX_NAME_LENGTH },
       activeSession,
-      lastSession: last && { ...last, canDelete: canDeleteFromTimer(last, last.sessionId) },
+      lastSession: last && { ...last, canDelete: canDeleteSession(last) },
     };
   });
 }
@@ -108,18 +104,23 @@ export async function createPreset(userId, preset) {
   });
 }
 
+// A preset can't change while its session runs: the card shows the preset's name and break.
 export async function updatePreset(userId, presetId, preset) {
   return withTransaction(async (conn) => {
     const error = validatePreset(preset, await getMaxWorkMinutes(conn));
     if (error) throw new SessionError(400, error);
 
+    const active = await sessionRepository.findActiveSession(userId, conn);
+    if (active?.presetId === String(presetId)) throw new SessionError(409, 'preset_in_use');
+
     if (!(await presetRepository.updatePreset(userId, presetId, preset, conn))) {
       throw new SessionError(404, 'preset_not_found');
     }
-    return { presetId, ...preset };
+    return { presetId: String(presetId), ...preset };
   });
 }
 
+// Closing a preset keeps its past sessions; their preset_id becomes NULL (ON DELETE SET NULL).
 export async function deletePreset(userId, presetId) {
   return withTransaction(async (conn) => {
     await presetRepository.lockUserPresets(userId, conn);
@@ -130,13 +131,13 @@ export async function deletePreset(userId, presetId) {
       throw new SessionError(409, 'last_preset');
     }
     const active = await sessionRepository.findActiveSession(userId, conn);
-    if (active?.presetId === String(presetId)) {
-      throw new SessionError(409, 'preset_in_use');
-    }
+    if (active?.presetId === String(presetId)) throw new SessionError(409, 'preset_in_use');
+
     await presetRepository.deletePreset(userId, presetId, conn);
   });
 }
 
+// Starts a Pomodoro session from one of the member's presets.
 export async function startPomodoroSession(userId, presetId) {
   const now = toWholeSecond(Date.now());
 
@@ -154,30 +155,38 @@ export async function startPomodoroSession(userId, presetId) {
     const preset = await presetRepository.findPreset(userId, presetId, conn);
     if (!preset) throw new SessionError(404, 'preset_not_found');
     // The max may have been lowered in Config after this preset was saved.
-    if (validatePreset(preset, await getMaxWorkMinutes(conn))) {
-      throw new SessionError(409, 'settings_out_of_range');
+    if (!isValidWorkMinutes(preset.workMinutes, await getMaxWorkMinutes(conn))) {
+      throw new SessionError(409, 'work_out_of_range');
     }
 
     await joinEvent(eventId, userId, conn);
 
     const session = {
+      userId: String(userId),
       eventId,
       presetId: preset.presetId,
-      sessionName: preset.name,
       startedAt: now,
       plannedSeconds: preset.workMinutes * 60,
-      breakMinutes: preset.breakMinutes,
     };
     let sessionId;
     try {
-      sessionId = await sessionRepository.insertSession(conn, { userId, ...session });
+      sessionId = await sessionRepository.insertSession(conn, session);
     } catch (err) {
       // A parallel request started one between our check and the insert.
       if (err.code === 'ER_DUP_ENTRY') throw new SessionError(409, 'session_already_active');
       throw err;
     }
 
-    return { sessionId, ...session, status: 'active', endedAt: null, completionRatio: null, deletedAt: null };
+    return {
+      sessionId,
+      ...session,
+      presetName: preset.name,
+      breakMinutes: preset.breakMinutes,
+      status: 'active',
+      endedAt: null,
+      completionRatio: null,
+      hasScore: false,
+    };
   });
 }
 
@@ -195,22 +204,20 @@ export async function endSession(userId, sessionId) {
   });
 }
 
-// Deletes the member's most recent ended session from the timer: details are wiped and the
-// Journal hides it; scoring data stays. Older sessions are managed from the Journal instead.
-export async function deleteLatestSession(userId, sessionId) {
-  const now = toWholeSecond(Date.now());
-
+// Hard-deletes one of the member's ended sessions, unless it already has a score.
+export async function deleteSession(userId, sessionId) {
   return withTransaction(async (conn) => {
     const session = await sessionRepository.findUserSession(userId, sessionId, conn, { forUpdate: true });
     if (!session) throw new SessionError(404, 'session_not_found');
     if (session.status === 'active') throw new SessionError(409, 'session_active');
-    if (session.deletedAt !== null) throw new SessionError(409, 'session_already_deleted');
+    if (!canDeleteSession(session)) throw new SessionError(409, 'session_has_score');
 
-    const latest = await sessionRepository.findLastEndedSession(userId, conn);
-    if (!canDeleteFromTimer(session, latest?.sessionId)) {
-      throw new SessionError(409, 'only_latest_session');
+    try {
+      await sessionRepository.deleteSession(conn, userId, sessionId);
+    } catch (err) {
+      // A score was awarded between our check and the delete.
+      if (err.code === 'ER_ROW_IS_REFERENCED_2') throw new SessionError(409, 'session_has_score');
+      throw err;
     }
-
-    await sessionRepository.markSessionDeleted(conn, sessionId, now);
   });
 }
