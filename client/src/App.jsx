@@ -3,6 +3,7 @@ import ProtectedRoute from '@/auth/ProtectedRoute';
 import ProfilePage from '@/pages/ProfilePage';
 import LoginPage from '@/pages/LoginPage';
 import CalendarPage from '@/pages/CalendarPage';
+import TimerPage from '@/pages/TimerPage';
 
 export default function App() {
   return (
@@ -11,6 +12,7 @@ export default function App() {
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<ProfilePage />} />
         <Route path="/calendar" element={<CalendarPage />} />
+        <Route path="/timer" element={<TimerPage />} />
       </Route>
     </Routes>
   );

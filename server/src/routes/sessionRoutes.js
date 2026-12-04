@@ -1,0 +1,24 @@
+import { Router } from 'express';
+import { requireAuth } from '../middleware/auth.js';
+import {
+  createPreset,
+  deletePreset,
+  deleteSession,
+  endSession,
+  getTimer,
+  startSession,
+  updatePreset,
+} from '../controllers/sessionController.js';
+
+// /api/v1/timer: the timer's state and the member's presets (up to 3).
+export const timerRoutes = Router();
+timerRoutes.get('/', requireAuth, getTimer);
+timerRoutes.post('/presets', requireAuth, createPreset);
+timerRoutes.put('/presets/:presetId', requireAuth, updatePreset);
+timerRoutes.delete('/presets/:presetId', requireAuth, deletePreset);
+
+// /api/v1/sessions: work sessions. Pomodoro sessions start from a preset.
+export const sessionRoutes = Router();
+sessionRoutes.post('/', requireAuth, startSession);
+sessionRoutes.post('/:sessionId/end', requireAuth, endSession);
+sessionRoutes.delete('/:sessionId', requireAuth, deleteSession);

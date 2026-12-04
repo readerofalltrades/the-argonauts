@@ -5,14 +5,17 @@ export async function findRecentSessions(userId) {
     `SELECT
        CAST(f.session_id AS CHAR) AS sessionId,
        e.title AS eventTitle,
+       s.session_name AS sessionName,
        DATE_FORMAT(f.local_date, '%Y-%m-%d') AS localDate,
        f.status,
        f.elapsed_seconds AS elapsedSeconds,
        f.points
      FROM v_session_facts AS f
      JOIN \`Event\` AS e ON e.event_id = f.event_id
+     JOIN \`Session\` AS s ON s.session_id = f.session_id
      WHERE f.user_id = ?
        AND f.status IN ('completed', 'ended_early')
+       AND s.deleted_at IS NULL  -- sessions deleted from the timer are hidden from the Journal
      ORDER BY f.started_at DESC, f.session_id DESC
      LIMIT 10`,
     [userId],

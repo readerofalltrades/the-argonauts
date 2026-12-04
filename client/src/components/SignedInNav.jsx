@@ -6,6 +6,7 @@ import CalendarReminders from './CalendarReminders.jsx';
 
 const destinations = [
   { label: 'Profile', to: '/' },
+  { label: 'Pomodoro', to: '/timer' },
   { label: 'Events' },
   { label: 'Calendar', to: '/calendar' },
   { label: 'Leaderboard' },

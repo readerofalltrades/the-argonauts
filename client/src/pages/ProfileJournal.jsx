@@ -41,7 +41,7 @@ export default function ProfileJournal({ userId }) {
       {data.sessions.map((session) => (
         <li className="profile-journal-row" key={session.sessionId}>
           <div>
-            <strong>{session.eventTitle}</strong>
+            <strong>{session.sessionName ?? session.eventTitle}</strong>
             <p>{sessionStatus[session.status] ?? session.status}</p>
           </div>
 

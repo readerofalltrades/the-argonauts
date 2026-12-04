@@ -4,6 +4,7 @@ import { authRoutes } from './routes/authRoutes.js';
 import { sessionMiddleware } from './middleware/session.js';
 import { profileRoutes } from './routes/profileRoutes.js';
 import { calendarRoutes } from './routes/calendarRoutes.js';
+import { sessionRoutes, timerRoutes } from './routes/sessionRoutes.js';
 
 export const app = express();
 
@@ -12,6 +13,8 @@ app.use(sessionMiddleware);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/profile', profileRoutes);
 app.use('/api/v1/calendar', calendarRoutes);
+app.use('/api/v1/timer', timerRoutes);
+app.use('/api/v1/sessions', sessionRoutes);
 
 app.get('/api/v1/health', async (_req, res) => {
   const [rows] = await pool.query('SELECT 1 AS ok');
