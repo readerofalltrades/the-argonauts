@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { api } from '@/lib/api';
 import CalendarReminderForm from './CalendarReminderForm.jsx';
-
+import { Link } from 'react-router';
 const dateTimeLabel = new Intl.DateTimeFormat(undefined, {
   timeZone: 'Asia/Dhaka',
   dateStyle: 'medium',
@@ -49,6 +49,12 @@ export default function CalendarItemDetails({ item, onEdit, onClose }) {
           <div className="calendar-form-actions">
             {!confirmDelete && !isEditingReminder && (
               <>
+                {isLinked && item.eventId && (
+                  <Button asChild variant="outline" className="calendar-secondary">
+                    <Link to={`/events/${item.eventId}`}>View event</Link>
+                  </Button>
+                )}
+
                 {isLinked ? (
                   <Button
                     type="button"
