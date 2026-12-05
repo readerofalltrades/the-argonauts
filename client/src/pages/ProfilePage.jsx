@@ -9,6 +9,7 @@ import ProfileStreak from './ProfileStreak.jsx';
 import { Tabs } from 'radix-ui';
 import ProfileStatistics from './ProfileStatistics.jsx';
 import SignedInNav from '@/components/SignedInNav';
+import { Link } from 'react-router';
 
 export default function ProfilePage() {
   const { user } = useAuth();
@@ -50,8 +51,8 @@ export default function ProfilePage() {
               </div>
             </div>
 
-            <Button type="button" className="profile-browse" disabled>
-              Browse events
+            <Button asChild className="profile-browse">
+              <Link to="/events">Browse events</Link>
             </Button>
           </CardContent>
         </Card>
