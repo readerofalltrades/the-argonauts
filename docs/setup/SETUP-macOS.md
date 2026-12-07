@@ -75,7 +75,7 @@ Open `.env` and fill in the values. Typical entries:
 |:--|:--|
 | Database host / port / user / password / name | Must match `docker-compose.yml`. The defaults in `.env.example` should work as they are. |
 | Session secret | Any long random string. Generate one with `openssl rand -hex 32`. |
-| Google client ID | **[ASK]** the project owner. It is the same shared OAuth client ID for everyone. |
+| `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID` | Set both to the same Google OAuth web client ID. Ask the project owner for the shared ID. |
 
 Never commit `.env` or paste secrets into the group chat in plain text if you can avoid it.
 
@@ -103,7 +103,7 @@ Migrations are numbered `.sql` files in `db/migrations/`, run in order by `db/ru
 
 ```bash
 npm run db:migrate
-npm run db:seed           # loads db/seed.sql (event types, first season, config)
+npm run db:seed
 ```
 If those scripts do not exist, run the files directly:
 ```bash
@@ -133,13 +133,19 @@ npm run dev:client
 ```
 Open the URL it prints (normally **http://localhost:5173**).
 
-If the root `package.json` has a combined script (for example `npm run dev`), you can use that instead.
 
 ---
 
-## 7. Google Sign-In
+## 7. Google Sign-In and the shared Pomodoro event
 
-Sign-in needs the Google client ID in `.env`, and `http://localhost:5173` must be listed as an authorised JavaScript origin in the project's Google Cloud OAuth client. **[ASK]** the project owner if your sign-in is rejected with an origin error.
+Add `http://localhost:5173` to the authorized JavaScript origins for the Google OAuth web client. If the OAuth app is in Testing, ask the project owner to add your Google account as a test user.
+
+On a fresh database, sign in once to create your local account. Open Adminer, find that account in the `User` table, and set its `role` to `admin`. Then rerun the seed from the repository root so it can create the shared Pomodoro event.
+
+```bash
+npm run db:seed
+```
+
 
 ---
 
@@ -155,10 +161,10 @@ Then branch, code, and open a pull request:
 ```bash
 git checkout -b feature/<short-name>
 ```
-Useful checks before pushing (names may vary, see `package.json`):
+Run the client checks before pushing.
 ```bash
-npm run lint
-npm test
+npm run lint -w client
+npm run build -w client
 ```
 
 ---
@@ -173,6 +179,9 @@ npm run db:migrate
 npm run db:seed
 ```
 Do this once before opening a PR that touches `db/`, to prove the migrations work on a clean database.
+
+After the reset, repeat [the sign-in and administrator setup](#7-google-sign-in-and-the-shared-pomodoro-event) to restore the shared Pomodoro event.
+
 
 ---
 

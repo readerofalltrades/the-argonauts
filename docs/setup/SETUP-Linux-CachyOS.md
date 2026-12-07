@@ -74,7 +74,7 @@ $EDITOR .env
 |:--|:--|
 | Database host / port / user / password / name | Must match `docker-compose.yml`. The defaults in `.env.example` should work as they are. |
 | Session secret | Any long random string: `openssl rand -hex 32` |
-| Google client ID | **[ASK]** the project owner. It is the same shared OAuth client ID for everyone. |
+| `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID` | Set both to the same Google OAuth web client ID. Ask the project owner for the shared ID. |
 
 Keep `.env` out of git.
 
@@ -98,7 +98,7 @@ This starts **MySQL 8.4** (port 3306) and **Adminer**, a browser UI for the data
 Migrations are numbered `.sql` files in `db/migrations/`, run in order by `db/run-migrations.js`. Each runs once and is recorded in `schema_migrations`.
 ```bash
 npm run db:migrate
-npm run db:seed           # loads db/seed.sql (event types, first season, config)
+npm run db:seed
 ```
 If those scripts do not exist: `node db/run-migrations.js`. In Adminer, confirm the tables exist (`User`, `Event`, `Session`, `ScoreRecord`, ...) and that `EventType`, `Season` and `Config` have rows.
 
@@ -120,13 +120,20 @@ Check **http://localhost:4000/api/v1/health** (port from `.env`). You should get
 ```bash
 npm run dev:client
 ```
-Open the URL it prints (normally **http://localhost:5173**). If the root has a combined `npm run dev`, use that instead.
+Open the URL it prints (normally **http://localhost:5173**).
 
 ---
 
-## 7. Google Sign-In
+## 7. Google Sign-In and the shared Pomodoro event
 
-Needs the Google client ID in `.env`, and `http://localhost:5173` listed as an authorised JavaScript origin in the Google Cloud OAuth client. **[ASK]** the owner if sign-in shows an origin error.
+Add `http://localhost:5173` to the authorized JavaScript origins for the Google OAuth web client. If the OAuth app is in Testing, ask the project owner to add your Google account as a test user.
+
+On a fresh database, sign in once to create your local account. Open Adminer, find that account in the `User` table, and set its `role` to `admin`. Then rerun the seed from the repository root so it can create the shared Pomodoro event.
+
+```bash
+npm run db:seed
+```
+
 
 ---
 
@@ -139,7 +146,7 @@ npm run db:migrate             # only if new files in db/migrations
 docker compose up -d --wait # if the stack was stopped
 git checkout -b feature/<short-name>
 ```
-Before pushing (names may vary): `npm run lint` and `npm test`.
+Before pushing, run `npm run lint -w client` and `npm run build -w client`.
 
 The Docker service starts at boot because of `enable --now`. The containers themselves only restart if `docker-compose.yml` sets a restart policy, so run `docker compose up -d` after a reboot.
 
@@ -154,6 +161,9 @@ docker compose up -d --wait
 npm run db:migrate
 npm run db:seed
 ```
+
+After the reset, repeat [the sign-in and administrator setup](#7-google-sign-in-and-the-shared-pomodoro-event) to restore the shared Pomodoro event.
+
 
 ---
 
