@@ -14,8 +14,17 @@ export const profileRoutes = Router();
 profileRoutes.get('/journal', requireAuth, async (req, res) => {
   res.set('Cache-Control', 'no-store');
 
-  const sessions = await findRecentSessions(req.user.user_id);
-  res.json({ sessions });
+  const status = req.query.status ?? 'all';
+  const limit = Number(req.query.limit ?? 10);
+
+  if (!['all', 'completed', 'ended_early'].includes(status)) {
+    return res.status(400).json({ error: 'invalid_status' });
+  }
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
+    return res.status(400).json({ error: 'invalid_limit' });
+  }
+
+  res.json(await findRecentSessions(req.user.user_id, { status, limit }));
 });
 
 profileRoutes.get('/heatmap', requireAuth, async (req, res) => {
