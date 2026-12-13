@@ -9,8 +9,8 @@ const destinations = [
   { label: 'Events', to: '/events' },
   { label: 'Sessions', to: '/timer' },
   { label: 'Calendar', to: '/calendar' },
-  { label: 'Leaderboard' },
-  { label: 'Friends' },
+  { label: 'Leaderboard', to: '/leaderboard' },
+  { label: 'Friends', to: '/friends' },
 ];
 
 export default function SignedInNav() {

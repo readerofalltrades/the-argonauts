@@ -6,6 +6,8 @@ import { profileRoutes } from './routes/profileRoutes.js';
 import { calendarRoutes } from './routes/calendarRoutes.js';
 import { sessionRoutes, timerRoutes } from './routes/sessionRoutes.js';
 import { eventRoutes } from './routes/eventRoutes.js';
+import { friendRoutes } from './routes/friendRoutes.js';
+import { leaderboardRoutes } from './routes/leaderboardRoutes.js';
 
 export const app = express();
 
@@ -17,6 +19,8 @@ app.use('/api/v1/calendar', calendarRoutes);
 app.use('/api/v1/timer', timerRoutes);
 app.use('/api/v1/sessions', sessionRoutes);
 app.use('/api/v1/events', eventRoutes);
+app.use('/api/v1/friends', friendRoutes);
+app.use('/api/v1/leaderboard', leaderboardRoutes);
 
 app.get('/api/v1/health', async (_req, res) => {
   const [rows] = await pool.query('SELECT 1 AS ok');

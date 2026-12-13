@@ -470,3 +470,16 @@
 .profile-hourly-table td[data-level="3"] {
   background: color-mix(in srgb, var(--profile-activity) 50%, var(--profile-bg));
 }
+
+.profile-journal-filter {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+.profile-journal-filter select {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--profile-text) 45%, transparent);
+  border-radius: 0.5rem;
+  background: var(--profile-bg);
+  color: var(--profile-text);
+}

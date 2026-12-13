@@ -7,6 +7,8 @@ import TimerPage from '@/pages/TimerPage';
 import EventsPage from '@/pages/EventsPage';
 import EventCreatePage from '@/pages/EventCreatePage';
 import EventDetailsPage from '@/pages/EventDetailsPage';
+import FriendsPage from '@/pages/FriendsPage';
+import LeaderboardPage from '@/pages/LeaderboardPage';
 
 export default function App() {
   return (
@@ -20,6 +22,8 @@ export default function App() {
         <Route path="/events/new" element={<EventCreatePage />} />
         <Route path="/events/:eventId" element={<EventDetailsPage />} />
         <Route path="/events/:eventId/edit" element={<EventCreatePage mode="edit" />} />
+        <Route path="/friends" element={<FriendsPage />} />
+        <Route path="/leaderboard" element={<LeaderboardPage />} />
       </Route>
     </Routes>
   );

@@ -1,7 +1,9 @@
 import { pool } from '../db/pool.js';
 
-export async function findRecentSessions(userId) {
-  const [rows] = await pool.execute(
+export async function findRecentSessions(userId, { status, limit }) {
+  const statuses = status === 'all' ? ['completed', 'ended_early'] : [status];
+  // One extra row tells us whether there is more to load.
+  const [rows] = await pool.query(
     `SELECT
        CAST(f.session_id AS CHAR) AS sessionId,
        e.title AS eventTitle,
@@ -12,13 +14,13 @@ export async function findRecentSessions(userId) {
      FROM v_session_facts AS f
      JOIN \`Event\` AS e ON e.event_id = f.event_id
      WHERE f.user_id = ?
-       AND f.status IN ('completed', 'ended_early')
+       AND f.status IN (?)
      ORDER BY f.started_at DESC, f.session_id DESC
-     LIMIT 10`,
-    [userId],
+     LIMIT ?`,
+    [userId, statuses, limit + 1],
   );
 
-  return rows;
+  return { sessions: rows.slice(0, limit), hasMore: rows.length > limit };
 }
 
 export async function findDailyActivity(userId) {

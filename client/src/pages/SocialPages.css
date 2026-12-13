@@ -1,0 +1,137 @@
+.social-page {
+  --social-bg: #f5e8cd;
+  --social-surface: #fff9eb;
+  --social-text: #1d3947;
+  --social-muted: #52656b;
+  --social-accent: #e3a747;
+
+  min-height: 100svh;
+  padding: clamp(1rem, 4vw, 3rem);
+  background: var(--social-bg);
+  color: var(--social-text);
+  font-family: system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  .social-page {
+    --social-bg: #102634;
+    --social-surface: #1d3947;
+    --social-text: #f5e8cd;
+    --social-muted: #acbcc2;
+    --social-accent: #f0bc62;
+  }
+}
+
+.social-layout {
+  display: grid;
+  gap: 1.5rem;
+  max-width: 72rem;
+  margin-inline: auto;
+}
+
+.social-panel {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid color-mix(in srgb, var(--social-text) 22%, transparent);
+  border-radius: 1rem;
+  background: var(--social-surface);
+}
+
+.social-panel h1,
+.social-panel h2 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(1.25rem, 3vw, 1.5rem);
+}
+
+.social-panel h1 {
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+}
+
+.social-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem 1.25rem;
+}
+
+.social-controls label {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.social-controls label.social-check {
+  display: flex;
+  align-items: center;
+  padding-block: 0.375rem;
+}
+
+.social-page :is(input, select, button.social-button) {
+  padding: 0.375rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--social-text) 45%, transparent);
+  border-radius: 0.5rem;
+  background: var(--social-bg);
+  color: var(--social-text);
+}
+
+.social-page button.social-button {
+  cursor: pointer;
+}
+
+.social-page button.social-primary {
+  border-color: var(--social-accent);
+  background: var(--social-accent);
+  color: #1d3947;
+  font-weight: 600;
+}
+
+.social-page button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.social-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.social-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid transparent;
+  border-radius: 0.5rem;
+  background: var(--social-bg);
+}
+
+.social-row-me {
+  border-color: var(--social-accent);
+}
+
+.social-rank {
+  min-width: 3rem;
+  font-weight: 700;
+}
+
+.social-avatar {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--social-surface);
+  font-weight: 600;
+}
+
+.social-name {
+  flex: 1;
+  min-width: 8rem;
+  overflow-wrap: anywhere;
+}
+
+.social-muted {
+  color: var(--social-muted);
+}
