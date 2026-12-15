@@ -40,11 +40,11 @@ async function getPomodoroEventId(conn) {
   return value === undefined || value === null ? null : String(value);
 }
 
-// Which event a new session belongs to: one of the member's own ongoing events, or, without an
-// eventId, the always-open timer event that everyone joins automatically.
+// Which event a timer's session belongs to: the planned event the timer was made for, or, for a
+// "Just focus" timer (eventId null), the always-open timer event that everyone joins automatically.
 async function resolveEvent(conn, userId, eventId) {
-  const timerEventId = await getPomodoroEventId(conn);
-  if (!eventId || eventId === timerEventId) {
+  if (!eventId) {
+    const timerEventId = await getPomodoroEventId(conn);
     if (!timerEventId) throw new SessionError(503, 'pomodoro_not_configured');
     if ((await findEventPhase(timerEventId, conn)) !== 'ongoing') {
       throw new SessionError(409, 'event_not_ongoing');
@@ -53,9 +53,14 @@ async function resolveEvent(conn, userId, eventId) {
     return { eventId: timerEventId, eventTitle: null };
   }
 
+  const plan = await requirePlan(conn, userId, eventId);
+  return { eventId, eventTitle: plan.title };
+}
+
+async function requirePlan(conn, userId, eventId) {
   const plan = (await findOngoingPlans(userId, conn)).find((event) => event.eventId === eventId);
   if (!plan) throw new SessionError(409, 'event_not_available');
-  return { eventId, eventTitle: plan.title };
+  return plan;
 }
 
 // The single place a session ends, whether the user pressed End, the timer ran out, or it was
@@ -90,54 +95,74 @@ async function requirePresetFree(conn, userId, presetId) {
   return last;
 }
 
-// Every member has at least one preset; the first one is created the first time it is needed.
-async function getOrCreatePresets(conn, userId) {
-  const presets = await presetRepository.findPresets(userId, conn);
+// Every event, and "Just focus", has at least one timer; the first is created when it is needed.
+async function getOrCreatePresets(conn, userId, eventId) {
+  const presets = await presetRepository.findPresets(userId, eventId, conn);
   if (presets.length > 0) return presets;
 
   await presetRepository.lockUserPresets(userId, conn);
-  if ((await presetRepository.countPresets(userId, conn)) === 0) {
-    await presetRepository.insertPreset(userId, DEFAULT_PRESET, conn);
+  if ((await presetRepository.countPresets(userId, eventId, conn)) === 0) {
+    await presetRepository.insertPreset(userId, eventId, DEFAULT_PRESET, conn);
   }
-  return presetRepository.findPresets(userId, conn);
+  return presetRepository.findPresets(userId, eventId, conn, { forUpdate: true });
 }
 
-export async function getTimerState(userId) {
+// Which event's timers to show. A running session or break always wins, so it can't be hidden.
+// Then the event asked for (null = "Just focus"), or by default the one last worked on.
+function selectEvent({ requested, running, last, events }) {
+  const eventOf = (session) => (session?.eventTitle == null ? null : session.eventId);
+  if (running) return eventOf(running);
+  const wanted = requested === undefined ? eventOf(last) : requested;
+  return events.some(({ eventId }) => eventId === wanted) ? wanted : null;
+}
+
+export async function getTimerState(userId, requestedEventId) {
   const now = toWholeSecond(Date.now());
 
   return withTransaction(async (conn) => {
     const activeSession = await finishIfExpired(conn, userId, now);
-    const presets = await getOrCreatePresets(conn, userId);
     const maxWorkMinutes = await getMaxWorkMinutes(conn);
     const pomodoroEventId = await getPomodoroEventId(conn);
     const phase = pomodoroEventId ? await findEventPhase(pomodoroEventId, conn) : null;
     const last = await sessionRepository.findLastEndedSession(userId, conn);
     const plans = await findOngoingPlans(userId, conn);
+    const events = plans.map(({ eventId, title }) => ({ eventId, title }));
+
+    const running = activeSession ?? (runStateOf(last, now) === 'break' ? last : null);
+    const selectedEventId = selectEvent({ requested: requestedEventId, running, last, events });
+    // The deadline can pass while the last session is still running; keep its name on screen.
+    if (selectedEventId && !events.some(({ eventId }) => eventId === selectedEventId)) {
+      events.push({ eventId: selectedEventId, title: running.eventTitle });
+    }
+    const presets = await getOrCreatePresets(conn, userId, selectedEventId);
 
     return {
       serverNow: new Date(),
       available: phase === 'ongoing',
       presets,
       limits: { minWorkMinutes: MIN_WORK_MINUTES, maxWorkMinutes, maxPresets: MAX_PRESETS, maxNameLength: MAX_NAME_LENGTH, maxReps: MAX_REPS },
-      events: plans.map(({ eventId, title }) => ({ eventId, title })),
+      events,
+      selectedEventId,
       activeSession,
       lastSession: last && { ...last, canDelete: canDeleteSession(last) },
     };
   });
 }
 
-export async function createPreset(userId, preset) {
+// eventId null adds a "Just focus" timer. The limit is per event.
+export async function createPreset(userId, eventId, preset) {
   return withTransaction(async (conn) => {
     const error = validatePreset(preset, await getMaxWorkMinutes(conn));
     if (error) throw new SessionError(400, error);
 
     await presetRepository.lockUserPresets(userId, conn);
-    if ((await presetRepository.countPresets(userId, conn)) >= MAX_PRESETS) {
+    if (eventId) await requirePlan(conn, userId, eventId);
+    if ((await presetRepository.countPresets(userId, eventId, conn)) >= MAX_PRESETS) {
       throw new SessionError(409, 'preset_limit_reached');
     }
 
-    const presetId = await presetRepository.insertPreset(userId, preset, conn);
-    return { presetId, ...preset };
+    const presetId = await presetRepository.insertPreset(userId, eventId, preset, conn);
+    return { presetId, eventId, ...preset };
   });
 }
 
@@ -164,10 +189,9 @@ export async function updatePreset(userId, presetId, preset) {
 export async function deletePreset(userId, presetId) {
   return withTransaction(async (conn) => {
     await presetRepository.lockUserPresets(userId, conn);
-    if (!(await presetRepository.findPreset(userId, presetId, conn))) {
-      throw new SessionError(404, 'preset_not_found');
-    }
-    if ((await presetRepository.countPresets(userId, conn)) <= 1) {
+    const preset = await presetRepository.findPreset(userId, presetId, conn);
+    if (!preset) throw new SessionError(404, 'preset_not_found');
+    if ((await presetRepository.countPresets(userId, preset.eventId, conn)) <= 1) {
       throw new SessionError(409, 'last_preset');
     }
     await requirePresetFree(conn, userId, presetId);
@@ -176,9 +200,9 @@ export async function deletePreset(userId, presetId) {
   });
 }
 
-// Starts a work session from one of the member's presets, for a planned event (eventId) or for
-// none. With continueSessionId it is the round after that session, for the same event.
-export async function startSession(userId, { presetId, eventId = null, continueSessionId = null }) {
+// Starts a work session from one of the member's timers, for the event that timer belongs to.
+// With continueSessionId it is the round after that session.
+export async function startSession(userId, { presetId, continueSessionId = null }) {
   const now = toWholeSecond(Date.now());
 
   return withTransaction(async (conn) => {
@@ -208,7 +232,7 @@ export async function startSession(userId, { presetId, eventId = null, continueS
       throw new SessionError(409, 'break_in_progress');
     }
 
-    const event = await resolveEvent(conn, userId, continueSessionId ? last.eventId : eventId);
+    const event = await resolveEvent(conn, userId, preset.eventId);
 
     const session = {
       userId: String(userId),

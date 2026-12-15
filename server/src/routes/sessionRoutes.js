@@ -11,14 +11,14 @@ import {
   updatePreset,
 } from '../controllers/sessionController.js';
 
-// /api/v1/timer: the timer's state and the member's presets (up to 3).
+// /api/v1/timer: the timer's state and the member's presets (up to 3 per event).
 export const timerRoutes = Router();
 timerRoutes.get('/', requireAuth, getTimer);
 timerRoutes.post('/presets', requireAuth, createPreset);
 timerRoutes.put('/presets/:presetId', requireAuth, updatePreset);
 timerRoutes.delete('/presets/:presetId', requireAuth, deletePreset);
 
-// /api/v1/sessions: work sessions, started from a preset, optionally for a planned event.
+// /api/v1/sessions: work sessions, started from a preset, for the event it belongs to.
 export const sessionRoutes = Router();
 sessionRoutes.post('/', requireAuth, startSession);
 sessionRoutes.post('/:sessionId/end', requireAuth, endSession);

@@ -20,9 +20,11 @@ const presetBody = z
     message: 'Break cannot be longer than the work time.',
   });
 
+// Which event a new timer is for; null or missing = "Just focus".
+const presetEvent = z.object({ eventId: z.string().refine(isValidId).nullish() });
+
 const startBody = z.object({
   presetId: z.string().refine(isValidId),
-  eventId: z.string().refine(isValidId).nullish(), // a planned event; omit to just focus
   continueSessionId: z.string().refine(isValidId).optional(), // start the round after this session
 });
 
@@ -44,8 +46,11 @@ function badId(res, param) {
 
 export async function getTimer(req, res) {
   res.set('Cache-Control', 'no-store');
+  // ?event=<id> or ?event=focus; without it the service picks the event last worked on.
+  const { event } = req.query;
+  if (event !== undefined && event !== 'focus' && !isValidId(event)) return badId(res, 'event_id');
   await respond(res, async () => {
-    res.json(await sessionService.getTimerState(req.user.user_id));
+    res.json(await sessionService.getTimerState(req.user.user_id, event === 'focus' ? null : event));
   });
 }
 
@@ -54,8 +59,11 @@ export async function createPreset(req, res) {
   if (!parsed.success) {
     return res.status(400).json({ error: 'invalid_preset', issues: parsed.error.issues });
   }
+  const target = presetEvent.safeParse(req.body);
+  if (!target.success) return badId(res, 'event_id');
   await respond(res, async () => {
-    res.status(201).json({ preset: await sessionService.createPreset(req.user.user_id, parsed.data) });
+    const preset = await sessionService.createPreset(req.user.user_id, target.data.eventId ?? null, parsed.data);
+    res.status(201).json({ preset });
   });
 }
 
@@ -82,8 +90,7 @@ export async function deletePreset(req, res) {
 export async function startSession(req, res) {
   const parsed = startBody.safeParse(req.body ?? {});
   if (!parsed.success) {
-    const params = { eventId: 'event_id', continueSessionId: 'session_id' };
-    return badId(res, params[parsed.error.issues[0].path[0]] ?? 'preset_id');
+    return badId(res, parsed.error.issues[0].path[0] === 'continueSessionId' ? 'session_id' : 'preset_id');
   }
   await respond(res, async () => {
     const session = await sessionService.startSession(req.user.user_id, parsed.data);

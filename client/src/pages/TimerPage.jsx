@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import SignedInNav from '@/components/SignedInNav';
 import { Button } from '@/components/ui/button';
@@ -14,11 +14,12 @@ const TICK_MS = 250;
 // The next rep starts by itself only right after the break. Later than this (the computer was
 // asleep), it waits for the member, so nobody is credited for work while they are away.
 const AUTO_START_WINDOW_MS = 2 * 60 * 1000;
+const JUST_FOCUS = 'focus';
 const phaseLabels = { focus: 'Focus', break: 'Break' };
 
 // Clock offset is measured inside the fetch, not during render.
-async function fetchTimer() {
-  const state = await api.get('/timer');
+async function fetchTimer(chosenEvent) {
+  const state = await api.get(chosenEvent ? `/timer?event=${encodeURIComponent(chosenEvent)}` : '/timer');
   return { ...state, clockOffsetMs: Date.parse(state.serverNow) - Date.now() };
 }
 
@@ -31,7 +32,7 @@ function useNow() {
   return now;
 }
 
-// What the next session is for: one of the member's ongoing events, or nothing in particular.
+// Whose timers to show: one of the member's ongoing events, or "Just focus".
 function WorkingOnPicker({ events, value, disabled, onChange }) {
   return (
     <div className="timer-field timer-working-on">
@@ -41,7 +42,7 @@ function WorkingOnPicker({ events, value, disabled, onChange }) {
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
       >
-        <option value="">Just focus</option>
+        <option value={JUST_FOCUS}>Just focus</option>
         {events.map(({ eventId, title }) => (
           <option key={eventId} value={eventId}>{title}</option>
         ))}
@@ -127,16 +128,25 @@ export default function TimerPage() {
   const now = useNow();
   const [adding, setAdding] = useState(false);
   const [searchParams] = useSearchParams();
-  const [chosenEventId, setChosenEventId] = useState(searchParams.get('event') ?? '');
+  // null = let the server pick: the running timer's event, or the one last worked on.
+  const [chosenEvent, setChosenEvent] = useState(() => searchParams.get('event'));
   const autoEndedRef = useRef(null);
   const liveRunRef = useRef(null); // the session this open page has watched running or on break
   const autoStartedRef = useRef(null);
 
-  const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ['timer'],
-    queryFn: fetchTimer,
+  const { data, isPending, isError, isPlaceholderData, refetch } = useQuery({
+    queryKey: ['timer', chosenEvent],
+    queryFn: () => fetchTimer(chosenEvent),
+    placeholderData: keepPreviousData, // keep the page up while another event's timers load
     retry: false,
   });
+
+  // The server shows another event than the chosen one when that one has ended, or when a timer
+  // is running elsewhere. Follow it, and stay there once that timer is done.
+  const shownEvent = data ? (data.selectedEventId ?? JUST_FOCUS) : null;
+  if (data && !isPlaceholderData && chosenEvent !== null && chosenEvent !== shownEvent) {
+    setChosenEvent(null);
+  }
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['timer'] });
@@ -145,8 +155,8 @@ export default function TimerPage() {
   };
 
   const start = useMutation({
-    mutationFn: ({ presetId, eventId, continueSessionId }) =>
-      api.post('/sessions', { presetId, eventId, continueSessionId }),
+    mutationFn: ({ presetId, continueSessionId }) =>
+      api.post('/sessions', { presetId, continueSessionId }),
     onSuccess: refresh,
     onError: refresh,
   });
@@ -240,9 +250,6 @@ export default function TimerPage() {
   const startError =
     start.isError && !start.variables.auto ? (start.error.body?.error ?? 'unknown') : undefined;
 
-  // The chosen event may have ended or been removed since it was picked.
-  const eventId = data.events.some((event) => event.eventId === chosenEventId) ? chosenEventId : '';
-
   return (
     <div className="timer-page">
       <SignedInNav />
@@ -259,9 +266,12 @@ export default function TimerPage() {
 
           <WorkingOnPicker
             events={data.events}
-            value={eventId}
+            value={isPlaceholderData && chosenEvent ? chosenEvent : shownEvent}
             disabled={Boolean(active) || Boolean(running)}
-            onChange={setChosenEventId}
+            onChange={(event) => {
+              setAdding(false);
+              setChosenEvent(event);
+            }}
           />
 
           {cards.map(({ preset, phase }) => (
@@ -279,13 +289,16 @@ export default function TimerPage() {
               }
               limits={data.limits}
               available={data.available}
-              busy={(Boolean(active) || Boolean(running)) && running?.preset !== preset}
+              busy={
+                isPlaceholderData ||
+                ((Boolean(active) || Boolean(running)) && running?.preset !== preset)
+              }
               canClose={cards.length > 1}
               startError={start.variables?.presetId === preset.presetId ? startError : undefined}
               starting={start.isPending && start.variables.presetId === preset.presetId}
               ending={end.isPending}
               stopping={stop.isPending}
-              onStart={() => start.mutate({ presetId: preset.presetId, eventId: eventId || null })}
+              onStart={() => start.mutate({ presetId: preset.presetId })}
               onNextRep={() =>
                 start.mutate({ presetId: preset.presetId, continueSessionId: lastId })
               }
@@ -310,12 +323,17 @@ export default function TimerPage() {
             <Card className="timer-card">
               <CardContent className="timer-card-content">
                 <h2>New timer</h2>
-                <TimerPresetForm mode="new" limits={data.limits} onDone={() => setAdding(false)} />
+                <TimerPresetForm
+                  mode="new"
+                  eventId={data.selectedEventId}
+                  limits={data.limits}
+                  onDone={() => setAdding(false)}
+                />
               </CardContent>
             </Card>
           ) : (
             cards.length < data.limits.maxPresets && (
-              <Button type="button" variant="outline" className="timer-add" onClick={() => setAdding(true)}>
+              <Button type="button" variant="outline" className="timer-add" disabled={isPlaceholderData} onClick={() => setAdding(true)}>
                 + Add timer
               </Button>
             )

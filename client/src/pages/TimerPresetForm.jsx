@@ -13,6 +13,7 @@ const serverErrors = {
   break_longer_than_work: 'Break cannot be longer than the work time.',
   reps_out_of_range: 'Reps are outside the allowed range.',
   preset_limit_reached: 'You already have the maximum number of timers.',
+  event_not_available: 'This event has ended or was removed.',
   preset_not_found: 'This timer no longer exists. Reload the page.',
   preset_in_use: 'This timer is running. Edit it after the session and its break end.',
 };
@@ -43,8 +44,8 @@ function validate({ nameText, workText, breakText, repsText }, { minWorkMinutes,
   return { errors, values: { name, workMinutes, breakMinutes, reps } };
 }
 
-// mode "edit" changes `preset`; mode "new" creates one. Both close through onDone.
-export default function TimerPresetForm({ mode, preset, limits, onDone }) {
+// mode "edit" changes `preset`; mode "new" creates one for `eventId` (null = "Just focus"). Both close through onDone.
+export default function TimerPresetForm({ mode, preset, eventId, limits, onDone }) {
   const queryClient = useQueryClient();
   const initial = mode === 'new' ? NEW_PRESET : preset;
   const idPrefix = `timer-${mode === 'new' ? 'new' : preset.presetId}`;
@@ -65,7 +66,7 @@ export default function TimerPresetForm({ mode, preset, limits, onDone }) {
   const save = useMutation({
     mutationFn: (body) =>
       mode === 'new'
-        ? api.post('/timer/presets', body)
+        ? api.post('/timer/presets', { ...body, eventId })
         : api.put(`/timer/presets/${preset.presetId}`, body),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['timer'] });
