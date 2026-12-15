@@ -4,7 +4,8 @@ const PRESET_COLUMNS = `
   CAST(preset_id AS CHAR) AS presetId,
   name,
   work_minutes  AS workMinutes,
-  break_minutes AS breakMinutes`;
+  break_minutes AS breakMinutes,
+  reps`;
 
 export async function findPresets(userId, conn = pool) {
   const [rows] = await conn.query(
@@ -33,20 +34,20 @@ export async function countPresets(userId, conn = pool) {
   return Number(rows[0].n);
 }
 
-export async function insertPreset(userId, { name, workMinutes, breakMinutes }, conn = pool) {
+export async function insertPreset(userId, { name, workMinutes, breakMinutes, reps }, conn = pool) {
   const [result] = await conn.query(
-    `INSERT INTO \`TimerPreset\` (user_id, name, work_minutes, break_minutes) VALUES (?, ?, ?, ?)`,
-    [userId, name, workMinutes, breakMinutes],
+    `INSERT INTO \`TimerPreset\` (user_id, name, work_minutes, break_minutes, reps) VALUES (?, ?, ?, ?, ?)`,
+    [userId, name, workMinutes, breakMinutes, reps],
   );
   return String(result.insertId);
 }
 
-export async function updatePreset(userId, presetId, { name, workMinutes, breakMinutes }, conn = pool) {
+export async function updatePreset(userId, presetId, { name, workMinutes, breakMinutes, reps }, conn = pool) {
   const [result] = await conn.query(
     `UPDATE \`TimerPreset\`
-     SET name = ?, work_minutes = ?, break_minutes = ?
+     SET name = ?, work_minutes = ?, break_minutes = ?, reps = ?
      WHERE preset_id = CAST(? AS UNSIGNED) AND user_id = ?`,
-    [name, workMinutes, breakMinutes, presetId, userId],
+    [name, workMinutes, breakMinutes, reps, presetId, userId],
   );
   return result.affectedRows > 0;
 }

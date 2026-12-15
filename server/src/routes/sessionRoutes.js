@@ -7,6 +7,7 @@ import {
   endSession,
   getTimer,
   startSession,
+  stopRun,
   updatePreset,
 } from '../controllers/sessionController.js';
 
@@ -21,4 +22,5 @@ timerRoutes.delete('/presets/:presetId', requireAuth, deletePreset);
 export const sessionRoutes = Router();
 sessionRoutes.post('/', requireAuth, startSession);
 sessionRoutes.post('/:sessionId/end', requireAuth, endSession);
+sessionRoutes.post('/:sessionId/stop', requireAuth, stopRun); // skip the break, drop rounds left
 sessionRoutes.delete('/:sessionId', requireAuth, deleteSession);

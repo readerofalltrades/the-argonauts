@@ -10,6 +10,9 @@ import TimerPresetForm from './TimerPresetForm.jsx';
 import './TimerPage.css';
 
 const TICK_MS = 250;
+// The next rep starts by itself only right after the break. Later than this (the computer was
+// asleep), it waits for the member, so nobody is credited for work while they are away.
+const AUTO_START_WINDOW_MS = 2 * 60 * 1000;
 const phaseLabels = { focus: 'Focus', break: 'Break' };
 
 // Clock offset is measured inside the fetch, not during render.
@@ -46,6 +49,7 @@ function LastSession({ session, disabled, onChanged }) {
         <p>
           <strong>{session.presetName ?? 'Session'}</strong>
           {' · '}
+          {session.repTotal > 1 && `Rep ${session.repNumber} of ${session.repTotal} · `}
           {completed ? 'Completed' : 'Ended early'}
         </p>
         <p>
@@ -101,8 +105,9 @@ export default function TimerPage() {
   const queryClient = useQueryClient();
   const now = useNow();
   const [adding, setAdding] = useState(false);
-  const [skippedBreakId, setSkippedBreakId] = useState(null);
   const autoEndedRef = useRef(null);
+  const liveRunRef = useRef(null); // the session this open page has watched running or on break
+  const autoStartedRef = useRef(null);
 
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['timer'],
@@ -116,7 +121,8 @@ export default function TimerPage() {
   };
 
   const start = useMutation({
-    mutationFn: (presetId) => api.post('/sessions', { presetId }),
+    mutationFn: ({ presetId, continueSessionId }) =>
+      api.post('/sessions', { presetId, continueSessionId }),
     onSuccess: refresh,
     onError: refresh,
   });
@@ -127,12 +133,19 @@ export default function TimerPage() {
     onError: refresh,
   });
 
+  const stop = useMutation({
+    mutationFn: (sessionId) => api.post(`/sessions/${sessionId}/stop`),
+    onSuccess: refresh,
+    onError: refresh,
+  });
+
   const serverNowMs = data ? now + data.clockOffsetMs : 0;
   const cards = (data?.presets ?? []).map((preset) => ({
     preset,
-    phase: getCardPhase(data, preset, serverNowMs, skippedBreakId),
+    phase: getCardPhase(data, preset, serverNowMs),
   }));
-  const running = cards.find((c) => c.phase.name !== 'idle');
+  const running = cards.find((c) => c.phase.name === 'focus' || c.phase.name === 'break');
+  const waiting = cards.find((c) => c.phase.name === 'waiting');
   const active = data?.activeSession ?? null;
 
   // When the countdown reaches zero, end the session once. The server caps the end at the planned
@@ -149,6 +162,23 @@ export default function TimerPage() {
       endSession(activeId);
     }
   }, [timeIsUp, activeId, endSession]);
+
+  const lastId = data?.lastSession?.sessionId;
+  const liveId = running ? (activeId ?? lastId) : null;
+  useEffect(() => {
+    if (liveId) liveRunRef.current = liveId;
+  }, [liveId]);
+
+  // When the break runs out, start the next rep once.
+  const nextPresetId =
+    waiting && waiting.phase.waitedMs <= AUTO_START_WINDOW_MS ? waiting.preset.presetId : null;
+  const startSession = start.mutate;
+  useEffect(() => {
+    if (nextPresetId && liveRunRef.current === lastId && autoStartedRef.current !== lastId) {
+      autoStartedRef.current = lastId;
+      startSession({ presetId: nextPresetId, continueSessionId: lastId, auto: true });
+    }
+  }, [nextPresetId, lastId, startSession]);
 
   // Show the running countdown in the browser tab.
   const tabTitle = running
@@ -182,7 +212,9 @@ export default function TimerPage() {
     );
   }
 
-  const startError = start.error?.body?.error;
+  // Another open tab may start the next rep first; that is not an error worth showing.
+  const startError =
+    start.isError && !start.variables.auto ? (start.error.body?.error ?? 'unknown') : undefined;
 
   return (
     <div className="timer-page">
@@ -208,20 +240,30 @@ export default function TimerPage() {
               }
               limits={data.limits}
               available={data.available}
-              busy={Boolean(active) && phase.name !== 'focus'}
+              busy={(Boolean(active) || Boolean(running)) && running?.preset !== preset}
               canClose={cards.length > 1}
-              startError={start.variables === preset.presetId ? startError : undefined}
-              starting={start.isPending && start.variables === preset.presetId}
+              startError={start.variables?.presetId === preset.presetId ? startError : undefined}
+              starting={start.isPending && start.variables.presetId === preset.presetId}
               ending={end.isPending}
-              onStart={() => start.mutate(preset.presetId)}
+              stopping={stop.isPending}
+              onStart={() => start.mutate({ presetId: preset.presetId })}
+              onNextRep={() =>
+                start.mutate({ presetId: preset.presetId, continueSessionId: lastId })
+              }
               onEnd={() => end.mutate(active.sessionId)}
-              onSkipBreak={() => setSkippedBreakId(data.lastSession.sessionId)}
+              onStopRun={() => stop.mutate(lastId)}
             />
           ))}
 
           {end.isError && (
             <p className="timer-field-error" role="alert">
               Couldn’t end the session. It will be closed automatically when its time runs out.
+            </p>
+          )}
+
+          {stop.isError && (
+            <p className="timer-field-error" role="alert">
+              Couldn’t stop the timer. Try again.
             </p>
           )}
 
@@ -246,7 +288,7 @@ export default function TimerPage() {
             <LastSession
               key={data.lastSession.sessionId}
               session={data.lastSession}
-              disabled={Boolean(active)}
+              disabled={Boolean(active) || Boolean(running)}
               onChanged={refresh}
             />
           </aside>

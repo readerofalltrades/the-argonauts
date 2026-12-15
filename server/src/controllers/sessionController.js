@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import * as sessionService from '../services/sessionService.js';
-import { MAX_NAME_LENGTH } from '../services/sessionRules.js';
+import { MAX_NAME_LENGTH, MAX_REPS } from '../services/sessionRules.js';
 
 const MAX_ID = 18446744073709551615n;
 
@@ -13,13 +13,17 @@ const presetBody = z
     name: z.string().trim().min(1).max(MAX_NAME_LENGTH),
     workMinutes: z.number().int().min(1),
     breakMinutes: z.number().int().min(0),
+    reps: z.number().int().min(1).max(MAX_REPS),
   })
   .refine(({ workMinutes, breakMinutes }) => breakMinutes <= workMinutes, {
     path: ['breakMinutes'],
     message: 'Break cannot be longer than the work time.',
   });
 
-const startBody = z.object({ presetId: z.string().refine(isValidId) });
+const startBody = z.object({
+  presetId: z.string().refine(isValidId),
+  continueSessionId: z.string().refine(isValidId).optional(), // start the round after this session
+});
 
 // Turns expected service failures into JSON responses; anything else goes to Express.
 async function respond(res, work) {
@@ -76,9 +80,12 @@ export async function deletePreset(req, res) {
 
 export async function startSession(req, res) {
   const parsed = startBody.safeParse(req.body ?? {});
-  if (!parsed.success) return badId(res, 'preset_id');
+  if (!parsed.success) {
+    return badId(res, parsed.error.issues[0].path[0] === 'continueSessionId' ? 'session_id' : 'preset_id');
+  }
+  const { presetId, continueSessionId } = parsed.data;
   await respond(res, async () => {
-    const session = await sessionService.startPomodoroSession(req.user.user_id, parsed.data.presetId);
+    const session = await sessionService.startPomodoroSession(req.user.user_id, presetId, continueSessionId);
     res.status(201).json({ session, serverNow: new Date() });
   });
 }
@@ -87,6 +94,14 @@ export async function endSession(req, res) {
   if (!isValidId(req.params.sessionId)) return badId(res, 'session_id');
   await respond(res, async () => {
     const session = await sessionService.endSession(req.user.user_id, req.params.sessionId);
+    res.json({ session, serverNow: new Date() });
+  });
+}
+
+export async function stopRun(req, res) {
+  if (!isValidId(req.params.sessionId)) return badId(res, 'session_id');
+  await respond(res, async () => {
+    const session = await sessionService.stopRun(req.user.user_id, req.params.sessionId);
     res.json({ session, serverNow: new Date() });
   });
 }

@@ -2,23 +2,26 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
+import { TIMER_TEMPLATES, formatMinutes } from '@/lib/timer';
 
-const NEW_PRESET = { name: '', workMinutes: 25, breakMinutes: 5 };
+const NEW_PRESET = { name: '', workMinutes: 25, breakMinutes: 5, reps: 1 };
 
 const serverErrors = {
   name_out_of_range: 'Name is too short or too long.',
   work_out_of_range: 'Work time is outside the allowed range.',
   break_out_of_range: 'Break time must be 0 or more.',
   break_longer_than_work: 'Break cannot be longer than the work time.',
+  reps_out_of_range: 'Reps are outside the allowed range.',
   preset_limit_reached: 'You already have the maximum number of timers.',
   preset_not_found: 'This timer no longer exists. Reload the page.',
-  preset_in_use: 'This timer is running. Edit it after the session ends.',
+  preset_in_use: 'This timer is running. Edit it after the session and its break end.',
 };
 
-function validate(nameText, workText, breakText, { minWorkMinutes, maxWorkMinutes, maxNameLength }) {
+function validate({ nameText, workText, breakText, repsText }, { minWorkMinutes, maxWorkMinutes, maxNameLength, maxReps }) {
   const name = nameText.trim();
   const workMinutes = Number(workText);
   const breakMinutes = Number(breakText);
+  const reps = Number(repsText);
   const errors = {};
 
   if (name.length < 1 || name.length > maxNameLength) {
@@ -33,7 +36,11 @@ function validate(nameText, workText, breakText, { minWorkMinutes, maxWorkMinute
     errors.break = 'Break cannot be longer than the work time.';
   }
 
-  return { errors, values: { name, workMinutes, breakMinutes } };
+  if (repsText === '' || !Number.isInteger(reps) || reps < 1 || reps > maxReps) {
+    errors.reps = `Enter a whole number from 1 to ${maxReps}.`;
+  }
+
+  return { errors, values: { name, workMinutes, breakMinutes, reps } };
 }
 
 // mode "edit" changes `preset`; mode "new" creates one. Both close through onDone.
@@ -44,14 +51,16 @@ export default function TimerPresetForm({ mode, preset, limits, onDone }) {
   const [nameText, setNameText] = useState(initial.name);
   const [workText, setWorkText] = useState(String(initial.workMinutes));
   const [breakText, setBreakText] = useState(String(initial.breakMinutes));
+  const [repsText, setRepsText] = useState(String(initial.reps));
   const [showErrors, setShowErrors] = useState(false);
 
-  const { errors, values } = validate(nameText, workText, breakText, limits);
+  const { errors, values } = validate({ nameText, workText, breakText, repsText }, limits);
   const unchanged =
     mode === 'edit' &&
     values.name === preset.name &&
     values.workMinutes === preset.workMinutes &&
-    values.breakMinutes === preset.breakMinutes;
+    values.breakMinutes === preset.breakMinutes &&
+    values.reps === preset.reps;
 
   const save = useMutation({
     mutationFn: (body) =>
@@ -63,6 +72,13 @@ export default function TimerPresetForm({ mode, preset, limits, onDone }) {
       onDone();
     },
   });
+
+  function applyTemplate(template) {
+    setNameText(template.name);
+    setWorkText(String(template.workMinutes));
+    setBreakText(String(template.breakMinutes));
+    setRepsText(String(template.reps));
+  }
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -82,6 +98,21 @@ export default function TimerPresetForm({ mode, preset, limits, onDone }) {
 
   return (
     <form className="timer-settings" onSubmit={handleSubmit} noValidate>
+      {mode === 'new' && (
+        <div className="timer-templates" role="group" aria-label="Fill in a ready-made timer">
+          {TIMER_TEMPLATES.map((template) => (
+            <Button
+              key={template.name}
+              type="button"
+              variant="outline"
+              onClick={() => applyTemplate(template)}
+            >
+              {template.name}
+            </Button>
+          ))}
+        </div>
+      )}
+
       <label className="timer-field">
         <span>Name</span>
         <input
@@ -128,7 +159,29 @@ export default function TimerPresetForm({ mode, preset, limits, onDone }) {
           />
           {fieldError('break')}
         </label>
+
+        <label className="timer-field">
+          <span>Reps</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min="1"
+            max={limits.maxReps}
+            step="1"
+            value={repsText}
+            aria-invalid={showErrors && Boolean(errors.reps)}
+            aria-describedby={describedBy('reps')}
+            onChange={(e) => setRepsText(e.target.value)}
+          />
+          {fieldError('reps')}
+        </label>
       </div>
+
+      {Object.keys(errors).length === 0 && (
+        <p className="timer-muted">
+          Total {formatMinutes((values.workMinutes + values.breakMinutes) * values.reps)}
+        </p>
+      )}
 
       {serverError && (
         <p className="timer-field-error" role="alert">

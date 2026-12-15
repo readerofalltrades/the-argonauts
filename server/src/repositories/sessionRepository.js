@@ -1,7 +1,7 @@
 import { pool } from '../db/pool.js';
 
 // Session columns from the schema diagram, plus planned_seconds (required by 001_init.sql for the
-// ratio) and preset_id (005). The preset's name and break come from TimerPreset through the FK.
+// ratio), preset_id (005) and the round columns (006). The preset's name and break come from TimerPreset through the FK.
 // hasScore says whether a ScoreRecord points at this session (session ── produces ── score_record).
 const SESSION_COLUMNS = `
   CAST(s.session_id AS CHAR) AS sessionId,
@@ -10,9 +10,12 @@ const SESSION_COLUMNS = `
   CAST(s.preset_id AS CHAR)  AS presetId,
   p.name             AS presetName,
   p.break_minutes    AS breakMinutes,
+  s.rep_number       AS repNumber,
+  s.rep_total        AS repTotal,
   s.status,
   s.started_at       AS startedAt,
   s.ended_at         AS endedAt,
+  s.run_ended_at     AS runEndedAt,
   s.planned_seconds  AS plannedSeconds,
   s.completion_ratio AS completionRatio,
   EXISTS (SELECT 1 FROM \`ScoreRecord\` r WHERE r.session_id = s.session_id) AS hasScore`;
@@ -60,11 +63,13 @@ export async function findLastEndedSession(userId, conn = pool) {
 }
 
 // Throws ER_DUP_ENTRY if the user already has an active session (uq_session_one_active_per_user).
-export async function insertSession(conn, { userId, eventId, presetId, startedAt, plannedSeconds }) {
+export async function insertSession(conn, session) {
+  const { userId, eventId, presetId, repNumber, repTotal, startedAt, plannedSeconds } = session;
   const [result] = await conn.query(
-    `INSERT INTO \`Session\` (user_id, event_id, preset_id, status, started_at, planned_seconds)
-     VALUES (?, ?, CAST(? AS UNSIGNED), 'active', ?, ?)`,
-    [userId, eventId, presetId, startedAt, plannedSeconds],
+    `INSERT INTO \`Session\`
+       (user_id, event_id, preset_id, rep_number, rep_total, status, started_at, planned_seconds)
+     VALUES (?, ?, CAST(? AS UNSIGNED), ?, ?, 'active', ?, ?)`,
+    [userId, eventId, presetId, repNumber, repTotal, startedAt, plannedSeconds],
   );
   return String(result.insertId);
 }
@@ -77,6 +82,15 @@ export async function markSessionEnded(conn, sessionId, { endedAt, status, compl
     [status, endedAt, completionRatio, sessionId],
   );
   return result.affectedRows > 0;
+}
+
+// Keeps the first end time if the run was already ended.
+export async function markRunEnded(conn, sessionId, endedAt) {
+  await conn.query(
+    `UPDATE \`Session\` SET run_ended_at = ?
+     WHERE session_id = CAST(? AS UNSIGNED) AND status <> 'active' AND run_ended_at IS NULL`,
+    [endedAt, sessionId],
+  );
 }
 
 // Hard delete. fk_score_session (ON DELETE RESTRICT) also refuses this if a score exists.

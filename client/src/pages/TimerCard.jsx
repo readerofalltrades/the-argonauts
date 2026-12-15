@@ -4,23 +4,25 @@ import { X } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { api } from '@/lib/api';
-import { formatCountdown } from '@/lib/timer';
+import { formatCountdown, formatMinutes } from '@/lib/timer';
 import TimerPresetForm from './TimerPresetForm.jsx';
 
 const RING_RADIUS = 88;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
-const phaseLabels = { focus: 'Focus', break: 'Break', idle: 'Ready' };
+const phaseLabels = { focus: 'Focus', break: 'Break', waiting: 'Ready', idle: 'Ready' };
 
 const startErrors = {
   session_already_active: 'A session is already running.',
   pomodoro_not_configured: 'The Pomodoro event isn’t set up yet.',
   event_not_ongoing: 'The Pomodoro event isn’t open right now.',
+  break_in_progress: 'Finish or skip the current break first.',
+  round_not_available: 'That rep can’t be started any more. Start the timer again.',
   preset_not_found: 'This timer no longer exists. Reload the page.',
   work_out_of_range: 'This timer’s work time is above the current limit. Edit it first.',
 };
 
-// One preset as a full timer. `busy` = another timer's session is running.
+// One preset as a full timer. `busy` = another timer is running or on its break.
 export default function TimerCard({
   preset,
   phase,
@@ -32,9 +34,11 @@ export default function TimerCard({
   startError,
   starting,
   ending,
+  stopping,
   onStart,
   onEnd,
-  onSkipBreak,
+  onNextRep,
+  onStopRun,
 }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -47,10 +51,14 @@ export default function TimerCard({
   });
 
   const idle = phase.name === 'idle';
-  const locked = busy || !idle; // edit and close only while nothing runs here or elsewhere
+  const onBreak = phase.name === 'break';
+  const waiting = phase.name === 'waiting';
+  const repsLeft = onBreak && phase.rep < phase.repTotal;
+  const locked = busy || phase.name === 'focus' || onBreak; // edit and close only while nothing runs here or elsewhere
   // While running, the work time is the session's own planned length.
   const workMinutes = session ? session.plannedSeconds / 60 : preset.workMinutes;
   const breakMinutes = preset.breakMinutes;
+  const totalMinutes = (workMinutes + breakMinutes) * phase.repTotal;
   const fractionDone = phase.totalMs > 0 ? 1 - phase.remainingMs / phase.totalMs : 0;
   const titleId = `timer-${preset.presetId}-title`;
 
@@ -61,8 +69,10 @@ export default function TimerCard({
           <div className="timer-title">
             <h2 id={titleId}>{preset.name}</h2>
             <p className="timer-muted">
-              {workMinutes} min work
-              {breakMinutes > 0 ? ` · ${breakMinutes} min break` : ' · no break'}
+              {formatMinutes(workMinutes)} work
+              {breakMinutes > 0 ? ` · ${formatMinutes(breakMinutes)} break` : ' · no break'}
+              {phase.repTotal > 1 && ` · ${phase.repTotal} reps`}
+              {(breakMinutes > 0 || phase.repTotal > 1) && ` · ${formatMinutes(totalMinutes)} total`}
             </p>
           </div>
 
@@ -130,6 +140,12 @@ export default function TimerCard({
                 <span className="timer-time" role="timer" aria-live="off">
                   {formatCountdown(phase.remainingMs / 1000)}
                 </span>
+                {phase.repTotal > 1 && (
+                  <span className="timer-muted">
+                    Rep {phase.rep} of {phase.repTotal}
+                    {onBreak && ' done'}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -145,10 +161,29 @@ export default function TimerCard({
                 </Button>
               )}
 
+              {waiting && (
+                <>
+                  <Button
+                    type="button"
+                    className="timer-primary"
+                    disabled={!available || busy || starting || stopping}
+                    onClick={onNextRep}
+                  >
+                    {starting ? 'Starting…' : `Start rep ${phase.rep}`}
+                  </Button>
+                  <Button type="button" variant="outline" disabled={starting || stopping} onClick={onStopRun}>
+                    Stop here
+                  </Button>
+                </>
+              )}
+
               {phase.name === 'focus' &&
                 (confirmingEnd ? (
                   <div className="timer-confirm" role="group" aria-label="Confirm ending early">
-                    <span>End now? The time so far is kept.</span>
+                    <span>
+                      End now? The time so far is kept
+                      {phase.rep < phase.repTotal && ' and the remaining reps are dropped'}.
+                    </span>
                     <Button
                       type="button"
                       className="timer-danger"
@@ -170,9 +205,19 @@ export default function TimerCard({
                   </Button>
                 ))}
 
-              {phase.name === 'break' && (
-                <Button type="button" variant="outline" onClick={onSkipBreak}>
+              {onBreak && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={starting || stopping}
+                  onClick={repsLeft ? onNextRep : onStopRun}
+                >
                   Skip break
+                </Button>
+              )}
+              {repsLeft && (
+                <Button type="button" variant="ghost" disabled={starting || stopping} onClick={onStopRun}>
+                  Stop here
                 </Button>
               )}
             </div>

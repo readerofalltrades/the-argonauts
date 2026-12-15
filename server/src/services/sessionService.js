@@ -8,11 +8,14 @@ import {
   FALLBACK_MAX_WORK_MINUTES,
   MAX_NAME_LENGTH,
   MAX_PRESETS,
+  MAX_REPS,
   MIN_WORK_MINUTES,
+  canContinueRun,
   canDeleteSession,
   computeSessionEnd,
   isPastPlannedEnd,
   isValidWorkMinutes,
+  runStateOf,
   toWholeSecond,
   validatePreset,
 } from './sessionRules.js';
@@ -55,6 +58,19 @@ async function finishIfExpired(conn, userId, now) {
   return active;
 }
 
+// A timer can't be edited or deleted while its session runs or during the break after it:
+// the card shows its name, break and reps. Returns the last ended session for further checks.
+async function requirePresetFree(conn, userId, presetId) {
+  const active = await sessionRepository.findActiveSession(userId, conn);
+  if (active?.presetId === String(presetId)) throw new SessionError(409, 'preset_in_use');
+
+  const last = await sessionRepository.findLastEndedSession(userId, conn);
+  if (last?.presetId === String(presetId) && runStateOf(last, toWholeSecond(Date.now())) === 'break') {
+    throw new SessionError(409, 'preset_in_use');
+  }
+  return last;
+}
+
 // Every member has at least one preset; the first one is created the first time it is needed.
 async function getOrCreatePresets(conn, userId) {
   const presets = await presetRepository.findPresets(userId, conn);
@@ -82,7 +98,7 @@ export async function getTimerState(userId) {
       serverNow: new Date(),
       available: phase === 'ongoing',
       presets,
-      limits: { minWorkMinutes: MIN_WORK_MINUTES, maxWorkMinutes, maxPresets: MAX_PRESETS, maxNameLength: MAX_NAME_LENGTH },
+      limits: { minWorkMinutes: MIN_WORK_MINUTES, maxWorkMinutes, maxPresets: MAX_PRESETS, maxNameLength: MAX_NAME_LENGTH, maxReps: MAX_REPS },
       activeSession,
       lastSession: last && { ...last, canDelete: canDeleteSession(last) },
     };
@@ -104,17 +120,20 @@ export async function createPreset(userId, preset) {
   });
 }
 
-// A preset can't change while its session runs: the card shows the preset's name and break.
+// Editing a timer that still has rounds waiting drops those rounds; the next start is round 1.
 export async function updatePreset(userId, presetId, preset) {
   return withTransaction(async (conn) => {
     const error = validatePreset(preset, await getMaxWorkMinutes(conn));
     if (error) throw new SessionError(400, error);
 
-    const active = await sessionRepository.findActiveSession(userId, conn);
-    if (active?.presetId === String(presetId)) throw new SessionError(409, 'preset_in_use');
+    const last = await requirePresetFree(conn, userId, presetId);
 
     if (!(await presetRepository.updatePreset(userId, presetId, preset, conn))) {
       throw new SessionError(404, 'preset_not_found');
+    }
+    const now = toWholeSecond(Date.now());
+    if (last?.presetId === String(presetId) && runStateOf(last, now) === 'waiting') {
+      await sessionRepository.markRunEnded(conn, last.sessionId, now);
     }
     return { presetId: String(presetId), ...preset };
   });
@@ -130,18 +149,20 @@ export async function deletePreset(userId, presetId) {
     if ((await presetRepository.countPresets(userId, conn)) <= 1) {
       throw new SessionError(409, 'last_preset');
     }
-    const active = await sessionRepository.findActiveSession(userId, conn);
-    if (active?.presetId === String(presetId)) throw new SessionError(409, 'preset_in_use');
+    await requirePresetFree(conn, userId, presetId);
 
     await presetRepository.deletePreset(userId, presetId, conn);
   });
 }
 
-// Starts a Pomodoro session from one of the member's presets.
-export async function startPomodoroSession(userId, presetId) {
+// Starts a Pomodoro session from one of the member's presets. Without continueSessionId it is
+// round 1 of a new run; with it, it is the round after that session.
+export async function startPomodoroSession(userId, presetId, continueSessionId = null) {
   const now = toWholeSecond(Date.now());
 
   return withTransaction(async (conn) => {
+    // Two open tabs can both start the next round at the same moment; take them one at a time.
+    await presetRepository.lockUserPresets(userId, conn);
     if (await finishIfExpired(conn, userId, now)) {
       throw new SessionError(409, 'session_already_active');
     }
@@ -159,12 +180,27 @@ export async function startPomodoroSession(userId, presetId) {
       throw new SessionError(409, 'work_out_of_range');
     }
 
+    const last = await sessionRepository.findLastEndedSession(userId, conn);
+    let repNumber = 1;
+    let repTotal = preset.reps;
+    if (continueSessionId) {
+      if (last?.sessionId !== continueSessionId || !canContinueRun(last, preset.presetId, now)) {
+        throw new SessionError(409, 'round_not_available');
+      }
+      repNumber = last.repNumber + 1;
+      repTotal = last.repTotal;
+    } else if (runStateOf(last, now) === 'break') {
+      throw new SessionError(409, 'break_in_progress');
+    }
+
     await joinEvent(eventId, userId, conn);
 
     const session = {
       userId: String(userId),
       eventId,
       presetId: preset.presetId,
+      repNumber,
+      repTotal,
       startedAt: now,
       plannedSeconds: preset.workMinutes * 60,
     };
@@ -184,6 +220,7 @@ export async function startPomodoroSession(userId, presetId) {
       breakMinutes: preset.breakMinutes,
       status: 'active',
       endedAt: null,
+      runEndedAt: null,
       completionRatio: null,
       hasScore: false,
     };
@@ -201,6 +238,21 @@ export async function endSession(userId, sessionId) {
     if (session.status !== 'active') return session;
 
     return finishSession(conn, session, now);
+  });
+}
+
+// Ends a run during or after a break: skips the break and drops any rounds left. The rounds
+// already done stay. Repeating the call changes nothing.
+export async function stopRun(userId, sessionId) {
+  const now = toWholeSecond(Date.now());
+
+  return withTransaction(async (conn) => {
+    const session = await sessionRepository.findUserSession(userId, sessionId, conn, { forUpdate: true });
+    if (!session) throw new SessionError(404, 'session_not_found');
+    if (session.status === 'active') throw new SessionError(409, 'session_active');
+
+    await sessionRepository.markRunEnded(conn, sessionId, now);
+    return { ...session, runEndedAt: session.runEndedAt ?? now };
   });
 }
 
