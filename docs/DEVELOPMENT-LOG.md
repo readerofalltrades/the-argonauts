@@ -271,7 +271,7 @@ This timeline starts with the project’s recorded initialization on 30 October 
 
 ## Phase 24: Session timer and Journal integration
 
-The entries below summarize Sudip’s `Session.md` handoff for `feature/session-timer` at commit `6c4232b`. The handoff reports 14 new and seven edited files. It identifies the work as a branch commit and gives no merge record.
+The entries below summarize Sudip’s `Session.md` handoff for `feature/session-timer` at commit `6c4232b`. The handoff reports 14 new and seven edited files. These entries describe that branch revision. In the 11 December snapshot, migration 005 creates the preset table and adds the optional preset reference to Session. The Journal displays the event title, and deleting an eligible ended session removes its database row.
 
 106. **Added timer presets and stored session details.** Migration `005_sudip_timer.sql` added the `TimerPreset` table and, in Sudip’s handoff, the fields `preset_id`, `session_name`, `break_minutes`, and `deleted_at` on `Session`. Members can keep up to three named timers, with work lasting at least one minute and breaks no longer than the work period. _Copying the name and break duration when a session starts preserves those details after a preset is edited._
 
@@ -323,7 +323,7 @@ By this phase the Calendar page was already available. The original build log re
 - First-draft UI references exist for the shared palette, Sign-in, Profile, Events, Calendar and Personal Statistics. Desktop and mobile mockups cover both themes.
 - Calendar is on `main` with Month, Week and Day views, personal items, links to eligible joined events, and in-app reminders.
 - Events browsing, details, membership and management are on `main`. The final checks passed and the Calendar round trip is verified. Archiving an event with actual session history still needs a suitable test event.
-- Sudip's timer starts sessions under the seeded general Pomodoro event. The Session tab UI is paused while Events is being finished. Profile level and next-level progress still await the progression rules.
+- Sudip's timer starts sessions under the seeded general Pomodoro event. The 11 December snapshot exposes the timer at `/timer` and includes a mockup for the broader Session tab. Profile level and next-level progress still await the progression rules.
 
 ## Work still open at this checkpoint
 
