@@ -1,12 +1,15 @@
 import { pool } from '../db/pool.js';
+import { TIMER_EVENT_ID } from './configRepository.js';
 
 // Session columns from the schema diagram, plus planned_seconds (required by 001_init.sql for the
 // ratio), preset_id (005) and the round columns (006). The preset's name and break come from TimerPreset through the FK.
+// eventTitle is the planned event the session was for, or NULL for a plain timer session.
 // hasScore says whether a ScoreRecord points at this session (session ── produces ── score_record).
 const SESSION_COLUMNS = `
   CAST(s.session_id AS CHAR) AS sessionId,
   CAST(s.user_id AS CHAR)    AS userId,
   CAST(s.event_id AS CHAR)   AS eventId,
+  IF(s.event_id <=> ${TIMER_EVENT_ID}, NULL, ev.title) AS eventTitle,
   CAST(s.preset_id AS CHAR)  AS presetId,
   p.name             AS presetName,
   p.break_minutes    AS breakMinutes,
@@ -33,6 +36,7 @@ function toSession(row) {
 export async function findActiveSession(userId, conn = pool, { forUpdate = false } = {}) {
   const [rows] = await conn.query(
     `SELECT ${SESSION_COLUMNS} FROM \`Session\` s
+     JOIN \`Event\` ev ON ev.event_id = s.event_id
      LEFT JOIN \`TimerPreset\` p ON p.preset_id = s.preset_id
      WHERE s.user_id = ? AND s.status = 'active'${forUpdate ? ' FOR UPDATE OF s' : ''}`,
     [userId],
@@ -43,6 +47,7 @@ export async function findActiveSession(userId, conn = pool, { forUpdate = false
 export async function findUserSession(userId, sessionId, conn = pool, { forUpdate = false } = {}) {
   const [rows] = await conn.query(
     `SELECT ${SESSION_COLUMNS} FROM \`Session\` s
+     JOIN \`Event\` ev ON ev.event_id = s.event_id
      LEFT JOIN \`TimerPreset\` p ON p.preset_id = s.preset_id
      WHERE s.session_id = CAST(? AS UNSIGNED) AND s.user_id = ?${forUpdate ? ' FOR UPDATE OF s' : ''}`,
     [sessionId, userId],
@@ -53,6 +58,7 @@ export async function findUserSession(userId, sessionId, conn = pool, { forUpdat
 export async function findLastEndedSession(userId, conn = pool) {
   const [rows] = await conn.query(
     `SELECT ${SESSION_COLUMNS} FROM \`Session\` s
+     JOIN \`Event\` ev ON ev.event_id = s.event_id
      LEFT JOIN \`TimerPreset\` p ON p.preset_id = s.preset_id
      WHERE s.user_id = ? AND s.status <> 'active'
      ORDER BY s.ended_at DESC, s.session_id DESC

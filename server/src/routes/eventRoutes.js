@@ -19,6 +19,7 @@ function isValidEventId(value) {
 
 const eventTimestamp = z.iso.datetime().regex(/^[1-9]\d{3}-/);
 const presetKey = z.string().min(1).max(50);
+const MAX_GOAL_MINUTES = 1000 * 60;
 
 const eventFields = {
   title: z.string().trim().min(1).max(150),
@@ -26,7 +27,7 @@ const eventFields = {
   startAt: eventTimestamp,
 };
 
-const createEventBody = z.discriminatedUnion('eventType', [
+const eventBody = z.discriminatedUnion('eventType', [
   z.object({
     ...eventFields,
     eventType: z.literal('general'),
@@ -40,21 +41,12 @@ const createEventBody = z.discriminatedUnion('eventType', [
     ...eventFields,
     eventType: z.literal('personal'),
     endAt: eventTimestamp,
-    durationKey: presetKey,
-    difficultyKey: presetKey.nullish(),
+    goalMinutes: z.int().min(1).max(MAX_GOAL_MINUTES),
   }),
 ]).refine(
   ({ startAt, endAt }) => !endAt || Date.parse(endAt) > Date.parse(startAt),
   { path: ['endAt'], message: 'End time must be after start time.' },
 );
-
-const updateEventBody = z.union([
-  z.strictObject({
-    title: eventFields.title,
-    objective: eventFields.objective,
-  }),
-  createEventBody,
-]);
 
 export const eventRoutes = Router();
 
@@ -73,7 +65,7 @@ eventRoutes.get('/creation-options', async (req, res) => {
 });
 
 eventRoutes.post('/', async (req, res) => {
-  const parsed = createEventBody.safeParse(req.body);
+  const parsed = eventBody.safeParse(req.body);
 
   if (!parsed.success) {
     return res.status(400).json({
@@ -173,7 +165,7 @@ eventRoutes.patch('/:eventId', async (req, res) => {
     return res.status(400).json({ error: 'invalid_event_id' });
   }
 
-  const parsed = updateEventBody.safeParse(req.body);
+  const parsed = eventBody.safeParse(req.body);
 
   if (!parsed.success) {
     return res.status(400).json({
@@ -194,8 +186,7 @@ eventRoutes.patch('/:eventId', async (req, res) => {
 
   if (
     result.error === 'event_archived' ||
-    result.error === 'timer_event_protected' ||
-    result.error === 'event_schedule_locked'
+    result.error === 'timer_event_protected'
   ) {
     return res.status(409).json(result);
   }

@@ -1,6 +1,7 @@
 import { withTransaction } from '../db/withTransaction.js';
 import { getConfigValue } from '../repositories/configRepository.js';
 import { findEventPhase, joinEvent } from '../repositories/eventParticipantRepository.js';
+import { findOngoingPlans } from '../repositories/eventRepository.js';
 import * as sessionRepository from '../repositories/sessionRepository.js';
 import * as presetRepository from '../repositories/timerPresetRepository.js';
 import {
@@ -37,6 +38,24 @@ async function getMaxWorkMinutes(conn) {
 async function getPomodoroEventId(conn) {
   const value = await getConfigValue('pomodoro.event_id', conn);
   return value === undefined || value === null ? null : String(value);
+}
+
+// Which event a new session belongs to: one of the member's own ongoing events, or, without an
+// eventId, the always-open timer event that everyone joins automatically.
+async function resolveEvent(conn, userId, eventId) {
+  const timerEventId = await getPomodoroEventId(conn);
+  if (!eventId || eventId === timerEventId) {
+    if (!timerEventId) throw new SessionError(503, 'pomodoro_not_configured');
+    if ((await findEventPhase(timerEventId, conn)) !== 'ongoing') {
+      throw new SessionError(409, 'event_not_ongoing');
+    }
+    await joinEvent(timerEventId, userId, conn);
+    return { eventId: timerEventId, eventTitle: null };
+  }
+
+  const plan = (await findOngoingPlans(userId, conn)).find((event) => event.eventId === eventId);
+  if (!plan) throw new SessionError(409, 'event_not_available');
+  return { eventId, eventTitle: plan.title };
 }
 
 // The single place a session ends, whether the user pressed End, the timer ran out, or it was
@@ -93,12 +112,16 @@ export async function getTimerState(userId) {
     const pomodoroEventId = await getPomodoroEventId(conn);
     const phase = pomodoroEventId ? await findEventPhase(pomodoroEventId, conn) : null;
     const last = await sessionRepository.findLastEndedSession(userId, conn);
+    const plans = await findOngoingPlans(userId, conn);
 
     return {
       serverNow: new Date(),
       available: phase === 'ongoing',
       presets,
       limits: { minWorkMinutes: MIN_WORK_MINUTES, maxWorkMinutes, maxPresets: MAX_PRESETS, maxNameLength: MAX_NAME_LENGTH, maxReps: MAX_REPS },
+      events: plans.map(({ eventId, title, goalMinutes, loggedSeconds }) => ({
+        eventId, title, goalMinutes, loggedSeconds,
+      })),
       activeSession,
       lastSession: last && { ...last, canDelete: canDeleteSession(last) },
     };
@@ -155,9 +178,9 @@ export async function deletePreset(userId, presetId) {
   });
 }
 
-// Starts a Pomodoro session from one of the member's presets. Without continueSessionId it is
-// round 1 of a new run; with it, it is the round after that session.
-export async function startPomodoroSession(userId, presetId, continueSessionId = null) {
+// Starts a work session from one of the member's presets, for a planned event (eventId) or for
+// none. With continueSessionId it is the round after that session, for the same event.
+export async function startSession(userId, { presetId, eventId = null, continueSessionId = null }) {
   const now = toWholeSecond(Date.now());
 
   return withTransaction(async (conn) => {
@@ -165,12 +188,6 @@ export async function startPomodoroSession(userId, presetId, continueSessionId =
     await presetRepository.lockUserPresets(userId, conn);
     if (await finishIfExpired(conn, userId, now)) {
       throw new SessionError(409, 'session_already_active');
-    }
-
-    const eventId = await getPomodoroEventId(conn);
-    if (!eventId) throw new SessionError(503, 'pomodoro_not_configured');
-    if ((await findEventPhase(eventId, conn)) !== 'ongoing') {
-      throw new SessionError(409, 'event_not_ongoing');
     }
 
     const preset = await presetRepository.findPreset(userId, presetId, conn);
@@ -193,11 +210,11 @@ export async function startPomodoroSession(userId, presetId, continueSessionId =
       throw new SessionError(409, 'break_in_progress');
     }
 
-    await joinEvent(eventId, userId, conn);
+    const event = await resolveEvent(conn, userId, continueSessionId ? last.eventId : eventId);
 
     const session = {
       userId: String(userId),
-      eventId,
+      ...event,
       presetId: preset.presetId,
       repNumber,
       repTotal,

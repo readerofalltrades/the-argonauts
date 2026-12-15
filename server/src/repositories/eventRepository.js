@@ -1,5 +1,5 @@
 import { pool } from '../db/pool.js';
-import { getConfigValue } from './configRepository.js';
+import { TIMER_EVENT_ID, getConfigValue } from './configRepository.js';
 import { withTransaction } from '../db/withTransaction.js';
 import { joinEvent } from './eventParticipantRepository.js';
 
@@ -9,6 +9,9 @@ const visibleEventsQuery = `
     e.event_type AS eventType,
     e.title,
     e.objective,
+    g.goal_minutes AS goalMinutes,
+    COALESCE(w.logged_seconds, 0) AS loggedSeconds,
+    COALESCE(w.session_count, 0) AS sessionCount,
     e.status,
     e.phase,
     e.start_at AS startAt,
@@ -18,11 +21,18 @@ const visibleEventsQuery = `
     (e.creator_user_id = CAST(? AS UNSIGNED)) AS isCreator,
     (p.user_id IS NOT NULL) AS isJoined
   FROM v_event_list e
+  JOIN \`Event\` g ON g.event_id = e.event_id
+  LEFT JOIN (
+    SELECT event_id, SUM(elapsed_seconds) AS logged_seconds, COUNT(elapsed_seconds) AS session_count
+    FROM v_session_facts
+    WHERE user_id = CAST(? AS UNSIGNED)
+    GROUP BY event_id
+  ) w ON w.event_id = e.event_id
   LEFT JOIN \`EventParticipant\` p
     ON p.event_id = e.event_id
     AND p.user_id = CAST(? AS UNSIGNED)
     AND p.participation_status = 'joined'
-  WHERE (
+  WHERE NOT (e.event_id <=> ${TIMER_EVENT_ID}) AND (
     e.creator_user_id = CAST(? AS UNSIGNED)
     OR (
       e.event_type = 'general'
@@ -37,6 +47,8 @@ function toEvent(row) {
   return {
     ...row,
     participantCount: Number(row.participantCount),
+    loggedSeconds: Number(row.loggedSeconds),
+    sessionCount: Number(row.sessionCount),
     isCreator: Boolean(row.isCreator),
     isJoined: Boolean(row.isJoined),
   };
@@ -53,7 +65,20 @@ export async function findVisibleEvents(userId) {
        END,
        e.start_at,
        e.event_id`,
-    [userId, userId, userId],
+    [userId, userId, userId, userId],
+  );
+
+  return rows.map(toEvent);
+}
+
+// The member's own events that are open right now: what a timer session can be logged for.
+export async function findOngoingPlans(userId, conn = pool) {
+  const [rows] = await conn.execute(
+    `${visibleEventsQuery}
+       AND e.event_type = 'personal'
+       AND CAST(e.phase AS BINARY) = _binary'ongoing'
+     ORDER BY e.end_at, e.event_id`,
+    [userId, userId, userId, userId],
   );
 
   return rows.map(toEvent);
@@ -62,7 +87,7 @@ export async function findVisibleEvents(userId) {
 export async function findVisibleEventById(userId, eventId) {
   const [rows] = await pool.execute(
     `${visibleEventsQuery} AND e.event_id = CAST(? AS UNSIGNED)`,
-    [userId, userId, userId, eventId],
+    [userId, userId, userId, userId, eventId],
   );
 
   if (rows.length === 0) {
@@ -79,11 +104,8 @@ export async function findVisibleEventById(userId, eventId) {
       [eventId],
     );
 
-    const timerEventId = await getConfigValue('pomodoro.event_id');
-
     return {
       ...event,
-      isTimerEvent: timerEventId != null && String(timerEventId) === event.eventId,
       rules: config?.rules ?? null,
       scoring: {
         mode: config?.scoring?.duration_mode ?? 'fixed',
@@ -92,34 +114,7 @@ export async function findVisibleEventById(userId, eventId) {
     };
   }
 
-  const [categoryResult, presets] = await Promise.all([
-    pool.execute(
-      `SELECT category, option_key AS optionKey
-       FROM \`ScoreCategory\`
-       WHERE event_id = CAST(? AS UNSIGNED)`,
-      [eventId],
-    ),
-    getConfigValue('scoring.categories'),
-  ]);
-
-  const [categories] = categoryResult;
-  const durationKey = categories.find(({ category }) => category === 'duration')?.optionKey;
-  const difficultyKey = categories.find(({ category }) => category === 'difficulty')?.optionKey;
-  const duration = presets?.duration?.[durationKey];
-  const difficulty = presets?.difficulty?.[difficultyKey];
-
-  return {
-    ...event,
-    rules: null,
-    scoring: {
-      mode: 'fixed',
-      options: duration
-        ? [{ key: durationKey, minutes: duration.minutes, points: duration.points }]
-        : [],
-      difficultyKey: difficultyKey ?? null,
-      difficultyMultiplier: difficulty?.multiplier ?? null,
-    },
-  };
+  return { ...event, rules: null, scoring: null };
 }
 
 export async function changeGeneralEventMembership(userId, eventId, shouldJoin) {
@@ -143,8 +138,11 @@ export async function changeGeneralEventMembership(userId, eventId, shouldJoin) 
       [eventId],
     );
 
+    const timerEventId = await getConfigValue('pomodoro.event_id', conn);
+
     if (
       !event ||
+      String(timerEventId) === eventId ||
       event.eventType !== 'general' ||
       event.phase === 'draft' ||
       event.phase === 'archived'
@@ -173,7 +171,7 @@ export async function changeGeneralEventMembership(userId, eventId, shouldJoin) 
 }
 
 export async function getEventCreationOptions(user, conn = pool) {
-  const minExp = await getConfigValue('events.min_exp_to_create', conn) ?? 50;
+  const minExp = await getConfigValue('events.min_exp_to_create', conn) ?? 0;
   const presets = await getConfigValue('scoring.categories', conn) ?? {};
   const isAdmin = user.role === 'admin';
 
@@ -182,7 +180,6 @@ export async function getEventCreationOptions(user, conn = pool) {
     canCreateGeneral: isAdmin,
     canCreatePersonal: isAdmin || user.exp >= minExp,
     durationPresets: presets.duration ?? {},
-    difficultyPresets: presets.difficulty ?? {},
   };
 }
 
@@ -199,32 +196,23 @@ export async function createEvent(user, input) {
       return { error: 'insufficient_exp', minExp: options.minExp };
     }
 
-    const durationKeys = isGeneral
-      ? [...new Set(input.durationKeys)]
-      : [input.durationKey];
+    const durationKeys = isGeneral ? [...new Set(input.durationKeys)] : [];
 
     if (durationKeys.some((key) => !Object.hasOwn(options.durationPresets, key))) {
       return { error: 'invalid_duration_preset' };
     }
 
-    if (
-      !isGeneral &&
-      input.difficultyKey &&
-      !Object.hasOwn(options.difficultyPresets, input.difficultyKey)
-    ) {
-      return { error: 'invalid_difficulty_preset' };
-    }
-
     const [result] = await conn.execute(
       `INSERT INTO \`Event\`
-         (creator_user_id, event_type_id, title, objective, status, start_at, end_at)
-       SELECT CAST(? AS UNSIGNED), event_type_id, ?, ?, ?, ?, ?
+         (creator_user_id, event_type_id, title, objective, goal_minutes, status, start_at, end_at)
+       SELECT CAST(? AS UNSIGNED), event_type_id, ?, ?, ?, ?, ?, ?
        FROM \`EventType\`
        WHERE name = ?`,
       [
         user.user_id,
         input.title,
         input.objective || null,
+        isGeneral ? null : input.goalMinutes,
         isGeneral ? input.status : 'active',
         new Date(input.startAt),
         input.endAt ? new Date(input.endAt) : null,
@@ -264,20 +252,6 @@ export async function createEvent(user, input) {
         ],
       );
     } else {
-      await conn.execute(
-        `INSERT INTO \`ScoreCategory\` (event_id, category, option_key)
-         VALUES (CAST(? AS UNSIGNED), 'duration', ?)`,
-        [eventId, input.durationKey],
-      );
-
-      if (input.difficultyKey) {
-        await conn.execute(
-          `INSERT INTO \`ScoreCategory\` (event_id, category, option_key)
-           VALUES (CAST(? AS UNSIGNED), 'difficulty', ?)`,
-          [eventId, input.difficultyKey],
-        );
-      }
-
       await joinEvent(eventId, user.user_id, conn);
     }
 
@@ -358,8 +332,7 @@ export async function updateEvent(user, eventId, input) {
   return withTransaction(async (conn) => {
     const [[event]] = await conn.execute(
       `SELECT CAST(creator_user_id AS CHAR) AS creatorId,
-              archived_at AS archivedAt,
-              start_at <= UTC_TIMESTAMP() AS hasStarted
+              archived_at AS archivedAt
        FROM \`Event\`
        WHERE event_id = CAST(? AS UNSIGNED)
        FOR UPDATE`,
@@ -393,53 +366,26 @@ export async function updateEvent(user, eventId, input) {
       return { error: 'admin_required' };
     }
 
-    // A title/objective edit is also allowed after a personal event starts.
-    if (!input.eventType) {
-      await conn.execute(
-        `UPDATE \`Event\`
-         SET title = ?, objective = ?
-         WHERE event_id = CAST(? AS UNSIGNED)`,
-        [input.title, input.objective || null, eventId],
-      );
-
-      return { eventId };
-    }
-
     if (input.eventType !== eventType) {
       return { error: 'event_type_mismatch' };
     }
 
-    if (!isGeneral && event.hasStarted) {
-      return { error: 'event_schedule_locked' };
-    }
-
-    const { durationPresets, difficultyPresets } =
-      await getEventCreationOptions(user, conn);
-
-    const durationKeys = isGeneral
-      ? [...new Set(input.durationKeys)]
-      : [input.durationKey];
+    const { durationPresets } = await getEventCreationOptions(user, conn);
+    const durationKeys = isGeneral ? [...new Set(input.durationKeys)] : [];
 
     if (durationKeys.some((key) => !Object.hasOwn(durationPresets, key))) {
       return { error: 'invalid_duration_preset' };
     }
 
-    if (
-      !isGeneral &&
-      input.difficultyKey &&
-      !Object.hasOwn(difficultyPresets, input.difficultyKey)
-    ) {
-      return { error: 'invalid_difficulty_preset' };
-    }
-
     await conn.execute(
       `UPDATE \`Event\`
-       SET title = ?, objective = ?, start_at = ?, end_at = ?,
+       SET title = ?, objective = ?, goal_minutes = ?, start_at = ?, end_at = ?,
            status = CASE WHEN status = 'closed' THEN status ELSE ? END
        WHERE event_id = CAST(? AS UNSIGNED)`,
       [
         input.title,
         input.objective || null,
+        isGeneral ? null : input.goalMinutes,
         new Date(input.startAt),
         input.endAt ? new Date(input.endAt) : null,
         isGeneral ? input.status : 'active',
@@ -467,25 +413,6 @@ export async function updateEvent(user, eventId, input) {
           eventId,
         ],
       );
-    } else {
-      await conn.execute(
-        'DELETE FROM `ScoreCategory` WHERE event_id = CAST(? AS UNSIGNED)',
-        [eventId],
-      );
-
-      await conn.execute(
-        `INSERT INTO \`ScoreCategory\` (event_id, category, option_key)
-         VALUES (CAST(? AS UNSIGNED), 'duration', ?)`,
-        [eventId, input.durationKey],
-      );
-
-      if (input.difficultyKey) {
-        await conn.execute(
-          `INSERT INTO \`ScoreCategory\` (event_id, category, option_key)
-           VALUES (CAST(? AS UNSIGNED), 'difficulty', ?)`,
-          [eventId, input.difficultyKey],
-        );
-      }
     }
 
     return { eventId };

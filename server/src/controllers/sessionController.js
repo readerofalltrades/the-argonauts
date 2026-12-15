@@ -22,6 +22,7 @@ const presetBody = z
 
 const startBody = z.object({
   presetId: z.string().refine(isValidId),
+  eventId: z.string().refine(isValidId).nullish(), // a planned event; omit to just focus
   continueSessionId: z.string().refine(isValidId).optional(), // start the round after this session
 });
 
@@ -81,11 +82,11 @@ export async function deletePreset(req, res) {
 export async function startSession(req, res) {
   const parsed = startBody.safeParse(req.body ?? {});
   if (!parsed.success) {
-    return badId(res, parsed.error.issues[0].path[0] === 'continueSessionId' ? 'session_id' : 'preset_id');
+    const params = { eventId: 'event_id', continueSessionId: 'session_id' };
+    return badId(res, params[parsed.error.issues[0].path[0]] ?? 'preset_id');
   }
-  const { presetId, continueSessionId } = parsed.data;
   await respond(res, async () => {
-    const session = await sessionService.startPomodoroSession(req.user.user_id, presetId, continueSessionId);
+    const session = await sessionService.startSession(req.user.user_id, parsed.data);
     res.status(201).json({ session, serverNow: new Date() });
   });
 }

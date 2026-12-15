@@ -287,7 +287,7 @@
   font-weight: 600;
 }
 
-.timer-field input {
+.timer-field :is(input, select) {
   width: 100%;
   padding: 0.5rem 0.625rem;
   border: 1px solid color-mix(in srgb, var(--timer-text) 30%, transparent);
@@ -297,7 +297,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.timer-field input:disabled {
+.timer-field :is(input, select):disabled {
   opacity: 0.6;
 }
 
@@ -311,6 +311,10 @@
 
 .timer-page .timer-field-error {
   color: var(--timer-danger);
+}
+
+.timer-page .timer-working-on select {
+  background: var(--timer-surface);
 }
 
 .timer-last {

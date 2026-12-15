@@ -14,8 +14,9 @@ const phaseLabels = { focus: 'Focus', break: 'Break', waiting: 'Ready', idle: 'R
 
 const startErrors = {
   session_already_active: 'A session is already running.',
-  pomodoro_not_configured: 'The Pomodoro event isn’t set up yet.',
-  event_not_ongoing: 'The Pomodoro event isn’t open right now.',
+  pomodoro_not_configured: 'Timers aren’t set up yet.',
+  event_not_ongoing: 'Timers aren’t available right now.',
+  event_not_available: 'This event has ended or was removed. Extend its deadline or pick something else.',
   break_in_progress: 'Finish or skip the current break first.',
   round_not_available: 'That rep can’t be started any more. Start the timer again.',
   preset_not_found: 'This timer no longer exists. Reload the page.',
@@ -27,6 +28,7 @@ export default function TimerCard({
   preset,
   phase,
   session,
+  workingOn,
   limits,
   available,
   busy,
@@ -74,6 +76,7 @@ export default function TimerCard({
               {phase.repTotal > 1 && ` · ${phase.repTotal} reps`}
               {(breakMinutes > 0 || phase.repTotal > 1) && ` · ${formatMinutes(totalMinutes)} total`}
             </p>
+            {workingOn && <p>Working on: <strong>{workingOn}</strong></p>}
           </div>
 
           {!editing && !confirmingClose && (

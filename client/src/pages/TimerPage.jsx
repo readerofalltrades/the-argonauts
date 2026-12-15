@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router';
 import SignedInNav from '@/components/SignedInNav';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { api } from '@/lib/api';
-import { formatCountdown, formatDuration, getCardPhase } from '@/lib/timer';
+import { formatCountdown, formatDuration, formatMinutes, getCardPhase } from '@/lib/timer';
 import TimerCard from './TimerCard.jsx';
 import TimerPresetForm from './TimerPresetForm.jsx';
 import './TimerPage.css';
@@ -30,6 +31,24 @@ function useNow() {
   return now;
 }
 
+// What the next session is for: one of the member's ongoing events, or nothing in particular.
+function WorkingOnPicker({ events, value, disabled, onChange }) {
+  return (
+    <label className="timer-field timer-working-on">
+      <span>What are you working on?</span>
+      <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Just focus</option>
+        {events.map(({ eventId, title, goalMinutes, loggedSeconds }) => (
+          <option key={eventId} value={eventId}>
+            {title} · {formatMinutes(Math.floor(loggedSeconds / 60))}
+            {goalMinutes ? ` of ${formatMinutes(goalMinutes)}` : ''} done
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 // The member's most recent ended session. Delete is offered only while it has no score.
 function LastSession({ session, disabled, onChanged }) {
   const [confirming, setConfirming] = useState(false);
@@ -48,6 +67,7 @@ function LastSession({ session, disabled, onChanged }) {
         <h2>Last session</h2>
         <p>
           <strong>{session.presetName ?? 'Session'}</strong>
+          {session.eventTitle && ` for ${session.eventTitle}`}
           {' · '}
           {session.repTotal > 1 && `Rep ${session.repNumber} of ${session.repTotal} · `}
           {completed ? 'Completed' : 'Ended early'}
@@ -105,6 +125,8 @@ export default function TimerPage() {
   const queryClient = useQueryClient();
   const now = useNow();
   const [adding, setAdding] = useState(false);
+  const [searchParams] = useSearchParams();
+  const [chosenEventId, setChosenEventId] = useState(searchParams.get('event') ?? '');
   const autoEndedRef = useRef(null);
   const liveRunRef = useRef(null); // the session this open page has watched running or on break
   const autoStartedRef = useRef(null);
@@ -118,11 +140,12 @@ export default function TimerPage() {
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['timer'] });
     queryClient.invalidateQueries({ queryKey: ['profile'] });
+    queryClient.invalidateQueries({ queryKey: ['events'] });
   };
 
   const start = useMutation({
-    mutationFn: ({ presetId, continueSessionId }) =>
-      api.post('/sessions', { presetId, continueSessionId }),
+    mutationFn: ({ presetId, eventId, continueSessionId }) =>
+      api.post('/sessions', { presetId, eventId, continueSessionId }),
     onSuccess: refresh,
     onError: refresh,
   });
@@ -216,6 +239,9 @@ export default function TimerPage() {
   const startError =
     start.isError && !start.variables.auto ? (start.error.body?.error ?? 'unknown') : undefined;
 
+  // The chosen event may have ended or been removed since it was picked.
+  const eventId = data.events.some((event) => event.eventId === chosenEventId) ? chosenEventId : '';
+
   return (
     <div className="timer-page">
       <SignedInNav />
@@ -226,9 +252,16 @@ export default function TimerPage() {
         <div className="timer-stack">
           {!data.available && (
             <p className="timer-field-error" role="alert">
-              The Pomodoro event isn’t set up yet, so timers can’t start.
+              Timers aren’t set up yet, so sessions can’t start.
             </p>
           )}
+
+          <WorkingOnPicker
+            events={data.events}
+            value={eventId}
+            disabled={Boolean(active) || Boolean(running)}
+            onChange={setChosenEventId}
+          />
 
           {cards.map(({ preset, phase }) => (
             <TimerCard
@@ -238,6 +271,11 @@ export default function TimerPage() {
               session={
                 phase.name === 'focus' ? active : phase.name === 'break' ? data.lastSession : null
               }
+              workingOn={
+                phase.name === 'focus'
+                  ? active.eventTitle
+                  : phase.name !== 'idle' && data.lastSession.eventTitle
+              }
               limits={data.limits}
               available={data.available}
               busy={(Boolean(active) || Boolean(running)) && running?.preset !== preset}
@@ -246,7 +284,7 @@ export default function TimerPage() {
               starting={start.isPending && start.variables.presetId === preset.presetId}
               ending={end.isPending}
               stopping={stop.isPending}
-              onStart={() => start.mutate({ presetId: preset.presetId })}
+              onStart={() => start.mutate({ presetId: preset.presetId, eventId: eventId || null })}
               onNextRep={() =>
                 start.mutate({ presetId: preset.presetId, continueSessionId: lastId })
               }

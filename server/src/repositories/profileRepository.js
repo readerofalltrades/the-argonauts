@@ -1,4 +1,5 @@
 import { pool } from '../db/pool.js';
+import { TIMER_EVENT_ID } from './configRepository.js';
 
 export async function findRecentSessions(userId, { status, limit }) {
   const statuses = status === 'all' ? ['completed', 'ended_early'] : [status];
@@ -6,13 +7,15 @@ export async function findRecentSessions(userId, { status, limit }) {
   const [rows] = await pool.query(
     `SELECT
        CAST(f.session_id AS CHAR) AS sessionId,
-       e.title AS eventTitle,
+       IF(f.event_id <=> ${TIMER_EVENT_ID}, COALESCE(p.name, 'Focus session'), e.title) AS eventTitle,
        DATE_FORMAT(f.local_date, '%Y-%m-%d') AS localDate,
        f.status,
        f.elapsed_seconds AS elapsedSeconds,
        f.points
      FROM v_session_facts AS f
      JOIN \`Event\` AS e ON e.event_id = f.event_id
+     JOIN \`Session\` AS s ON s.session_id = f.session_id
+     LEFT JOIN \`TimerPreset\` AS p ON p.preset_id = s.preset_id
      WHERE f.user_id = ?
        AND f.status IN (?)
      ORDER BY f.started_at DESC, f.session_id DESC
@@ -144,10 +147,11 @@ export async function findStatisticsBreakdowns(userId, days) {
 
   const [[eventTypeRows], [weekdayHourRows]] = await Promise.all([
     pool.execute(
-      `SELECT f.event_type AS eventType, COUNT(*) AS sessionCount
+      `SELECT IF(f.event_id <=> ${TIMER_EVENT_ID}, 'focus', f.event_type) AS eventType,
+              COUNT(*) AS sessionCount
        ${filter}
-       GROUP BY f.event_type
-       ORDER BY f.event_type`,
+       GROUP BY eventType
+       ORDER BY eventType`,
       params,
     ),
     pool.execute(

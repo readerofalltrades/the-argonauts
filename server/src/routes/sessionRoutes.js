@@ -18,7 +18,7 @@ timerRoutes.post('/presets', requireAuth, createPreset);
 timerRoutes.put('/presets/:presetId', requireAuth, updatePreset);
 timerRoutes.delete('/presets/:presetId', requireAuth, deletePreset);
 
-// /api/v1/sessions: work sessions. Pomodoro sessions start from a preset.
+// /api/v1/sessions: work sessions, started from a preset, optionally for a planned event.
 export const sessionRoutes = Router();
 sessionRoutes.post('/', requireAuth, startSession);
 sessionRoutes.post('/:sessionId/end', requireAuth, endSession);

@@ -22,15 +22,15 @@ function EventForm({ options, userId, existingEvent }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [eventType, setEventType] = useState(
-    existingEvent?.eventType ?? (options.canCreateGeneral ? 'general' : 'personal'),
+    existingEvent?.eventType ?? 'personal',
   );
   const [formError, setFormError] = useState('');
 
   const isGeneral = eventType === 'general';
-  const canEditSettings =
-    !existingEvent || isGeneral || existingEvent.phase === 'upcoming';
   const durationPresets = Object.entries(options.durationPresets);
-  const initialStart = toDhakaInputValue(existingEvent?.startAt);
+  // A new plan starts now unless the member picks a later start.
+  const [openedAt] = useState(() => new Date().toISOString());
+  const initialStart = toDhakaInputValue(existingEvent?.startAt ?? openedAt);
   const initialEnd = toDhakaInputValue(existingEvent?.endAt);
   const initialDurationKeys = new Set(
     existingEvent?.scoring?.options?.map(({ key }) => key) ?? [],
@@ -62,11 +62,6 @@ function EventForm({ options, userId, existingEvent }) {
       objective: fields.get('objective'),
     };
 
-    if (!canEditSettings) {
-      save.mutate(details);
-      return;
-    }
-
     const startValue = fields.get('startAt');
     const endValue = fields.get('endAt');
 
@@ -88,6 +83,11 @@ function EventForm({ options, userId, existingEvent }) {
       (end && (!Number.isFinite(end.getTime()) || end <= start))
     ) {
       setFormError('Enter a valid start time and an end time after it.');
+      return;
+    }
+
+    if (!existingEvent && !isGeneral && end.getTime() <= Date.now()) {
+      setFormError('Choose a deadline in the future.');
       return;
     }
 
@@ -120,8 +120,7 @@ function EventForm({ options, userId, existingEvent }) {
     } else {
       save.mutate({
         ...body,
-        durationKey: fields.get('durationKey'),
-        difficultyKey: fields.get('difficultyKey') || null,
+        goalMinutes: Math.round(Number(fields.get('goalHours')) * 60),
       });
     }
   }
@@ -131,8 +130,6 @@ function EventForm({ options, userId, existingEvent }) {
     formError ||
     (requestError?.error === 'insufficient_exp' &&
       `You need ${requestError.minExp} EXP to create a personal event.`) ||
-    (requestError?.error === 'event_schedule_locked' &&
-      'This event has started. Reload the form to edit its title or objective.') ||
     requestError?.issues?.[0]?.message ||
     (save.isError && 'Couldn’t save the event. Check the fields and try again.');
 
@@ -175,123 +172,97 @@ function EventForm({ options, userId, existingEvent }) {
           />
         </label>
 
-        {canEditSettings && (
+        <div className="events-form-row">
+          <label>
+            Starts (Dhaka)
+            <input
+              name="startAt"
+              type="datetime-local"
+              required
+              defaultValue={initialStart}
+            />
+          </label>
+
+          <label>
+            {isGeneral ? 'Ends (Dhaka, optional)' : 'Deadline (Dhaka)'}
+            <input
+              name="endAt"
+              type="datetime-local"
+              required={!isGeneral}
+              defaultValue={initialEnd}
+            />
+          </label>
+        </div>
+
+        {isGeneral ? (
           <>
+            <fieldset className="events-preset-list">
+              <legend>Duration presets</legend>
+              {durationPresets.map(([key, preset]) => (
+                <label key={key}>
+                  <input
+                    name="durationKeys"
+                    type="checkbox"
+                    value={key}
+                    defaultChecked={initialDurationKeys.has(key)}
+                  />
+                  {preset.minutes} min · {preset.points} base points
+                </label>
+              ))}
+            </fieldset>
+
             <div className="events-form-row">
               <label>
-                Starts (Dhaka)
+                Break minutes (optional)
                 <input
-                  name="startAt"
-                  type="datetime-local"
-                  required
-                  defaultValue={initialStart}
+                  name="breakMinutes"
+                  type="number"
+                  min={0}
+                  step={1}
+                  defaultValue={existingEvent?.rules?.break_minutes ?? ''}
                 />
               </label>
 
               <label>
-                {isGeneral ? 'Ends (Dhaka, optional)' : 'Ends (Dhaka)'}
+                Daily session limit (optional)
                 <input
-                  name="endAt"
-                  type="datetime-local"
-                  required={!isGeneral}
-                  defaultValue={initialEnd}
+                  name="maxSessionsPerDay"
+                  type="number"
+                  min={1}
+                  step={1}
+                  defaultValue={existingEvent?.rules?.max_sessions_per_day ?? ''}
                 />
               </label>
             </div>
 
-            {isGeneral ? (
-              <>
-                <fieldset className="events-preset-list">
-                  <legend>Duration presets</legend>
-                  {durationPresets.map(([key, preset]) => (
-                    <label key={key}>
-                      <input
-                        name="durationKeys"
-                        type="checkbox"
-                        value={key}
-                        defaultChecked={initialDurationKeys.has(key)}
-                      />
-                      {preset.minutes} min · {preset.points} base points
-                    </label>
-                  ))}
-                </fieldset>
-
-                <div className="events-form-row">
-                  <label>
-                    Break minutes (optional)
-                    <input
-                      name="breakMinutes"
-                      type="number"
-                      min={0}
-                      step={1}
-                      defaultValue={existingEvent?.rules?.break_minutes ?? ''}
-                    />
-                  </label>
-
-                  <label>
-                    Daily session limit (optional)
-                    <input
-                      name="maxSessionsPerDay"
-                      type="number"
-                      min={1}
-                      step={1}
-                      defaultValue={existingEvent?.rules?.max_sessions_per_day ?? ''}
-                    />
-                  </label>
-                </div>
-
-                <label>
-                  Status
-                  <select
-                    name="status"
-                    defaultValue={existingEvent?.status === 'draft' ? 'draft' : 'active'}
-                  >
-                    <option value="active">Publish</option>
-                    <option value="draft">Save as draft</option>
-                  </select>
-                </label>
-              </>
-            ) : (
-              <div className="events-form-row">
-                <label>
-                  Duration preset
-                  <select
-                    name="durationKey"
-                    defaultValue={existingEvent?.scoring?.options?.[0]?.key ?? ''}
-                    required
-                  >
-                    <option value="" disabled>Choose a duration</option>
-                    {durationPresets.map(([key, preset]) => (
-                      <option key={key} value={key}>
-                        {preset.minutes} min · {preset.points} base points
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label>
-                  Difficulty (optional)
-                  <select
-                    name="difficultyKey"
-                    defaultValue={existingEvent?.scoring?.difficultyKey ?? ''}
-                  >
-                    <option value="">None</option>
-                    {Object.entries(options.difficultyPresets).map(([key, preset]) => (
-                      <option key={key} value={key}>
-                        {key} · ×{preset.multiplier}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            )}
+            <label>
+              Status
+              <select
+                name="status"
+                defaultValue={existingEvent?.status === 'draft' ? 'draft' : 'active'}
+              >
+                <option value="active">Publish</option>
+                <option value="draft">Save as draft</option>
+              </select>
+            </label>
           </>
-        )}
-
-        {!canEditSettings && (
-          <p className="events-meta">
-            The schedule and presets are locked because this event has started.
-          </p>
+        ) : (
+          <label>
+            Goal (hours of work)
+            <input
+              name="goalHours"
+              type="number"
+              inputMode="decimal"
+              required
+              min={0.25}
+              max={1000}
+              step="any"
+              placeholder="e.g. 3"
+              defaultValue={
+                existingEvent?.goalMinutes ? +(existingEvent.goalMinutes / 60).toFixed(2) : ''
+              }
+            />
+          </label>
         )}
 
         {errorMessage && <p role="alert">{errorMessage}</p>}
@@ -330,7 +301,6 @@ export default function EventCreatePage({ mode = 'create' }) {
 
   const canEdit =
     existingEvent?.isCreator &&
-    !existingEvent.isTimerEvent &&
     existingEvent.phase !== 'archived' &&
     (existingEvent.eventType === 'personal' || user.role === 'admin');
 
