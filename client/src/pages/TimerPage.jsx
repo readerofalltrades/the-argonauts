@@ -248,7 +248,7 @@ export default function TimerPage() {
       <SignedInNav />
 
       <main className="timer-layout">
-        <h1 className="timer-page-title">Session</h1>
+        <h1 className="sr-only">Sessions</h1>
 
         <div className="timer-stack">
           {!data.available && (

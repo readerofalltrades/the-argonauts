@@ -32,14 +32,6 @@
   margin-inline: auto;
 }
 
-.timer-page-title {
-  grid-column: 1 / -1;
-  margin: 0;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: clamp(2rem, 4vw, 2.5rem);
-  line-height: 1.15;
-}
-
 @media (min-width: 900px) {
   .timer-layout {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
