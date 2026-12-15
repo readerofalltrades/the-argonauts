@@ -5,7 +5,7 @@ import SignedInNav from '@/components/SignedInNav';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { api } from '@/lib/api';
-import { formatCountdown, formatDuration, formatMinutes, getCardPhase } from '@/lib/timer';
+import { formatCountdown, formatDuration, getCardPhase } from '@/lib/timer';
 import TimerCard from './TimerCard.jsx';
 import TimerPresetForm from './TimerPresetForm.jsx';
 import './TimerPage.css';
@@ -34,18 +34,19 @@ function useNow() {
 // What the next session is for: one of the member's ongoing events, or nothing in particular.
 function WorkingOnPicker({ events, value, disabled, onChange }) {
   return (
-    <label className="timer-field timer-working-on">
-      <span>What are you working on?</span>
-      <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+    <div className="timer-field timer-working-on">
+      <select
+        aria-label="Event to work on"
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+      >
         <option value="">Just focus</option>
-        {events.map(({ eventId, title, goalMinutes, loggedSeconds }) => (
-          <option key={eventId} value={eventId}>
-            {title} · {formatMinutes(Math.floor(loggedSeconds / 60))}
-            {goalMinutes ? ` of ${formatMinutes(goalMinutes)}` : ''} done
-          </option>
+        {events.map(({ eventId, title }) => (
+          <option key={eventId} value={eventId}>{title}</option>
         ))}
       </select>
-    </label>
+    </div>
   );
 }
 

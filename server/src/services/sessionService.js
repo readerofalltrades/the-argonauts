@@ -119,9 +119,7 @@ export async function getTimerState(userId) {
       available: phase === 'ongoing',
       presets,
       limits: { minWorkMinutes: MIN_WORK_MINUTES, maxWorkMinutes, maxPresets: MAX_PRESETS, maxNameLength: MAX_NAME_LENGTH, maxReps: MAX_REPS },
-      events: plans.map(({ eventId, title, goalMinutes, loggedSeconds }) => ({
-        eventId, title, goalMinutes, loggedSeconds,
-      })),
+      events: plans.map(({ eventId, title }) => ({ eventId, title })),
       activeSession,
       lastSession: last && { ...last, canDelete: canDeleteSession(last) },
     };
