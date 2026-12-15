@@ -7,7 +7,8 @@ export async function findRecentSessions(userId, { status, limit }) {
   const [rows] = await pool.query(
     `SELECT
        CAST(f.session_id AS CHAR) AS sessionId,
-       IF(f.event_id <=> ${TIMER_EVENT_ID}, COALESCE(p.name, 'Focus session'), e.title) AS eventTitle,
+       IF(f.event_id <=> ${TIMER_EVENT_ID}, NULL, e.title) AS eventTitle, -- NULL = "Just focus"
+       p.name AS sessionName, -- NULL once its timer is deleted
        DATE_FORMAT(f.local_date, '%Y-%m-%d') AS localDate,
        f.status,
        f.elapsed_seconds AS elapsedSeconds,
