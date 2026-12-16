@@ -11,7 +11,7 @@ export async function findSeasons() {
   return rows;
 }
 
-// Points of a general event that have not been revoked, added up per member.
+// Points that have not been revoked, from every kind of session, added up per member.
 const LIVE_SCORES = `
   SELECT user_id, SUM(points) AS points
   FROM \`ScoreRecord\`

@@ -162,7 +162,6 @@ client/                       React web application and its development setup
       EventDetailsPage.jsx    Shows event details and membership and management actions
       EventsPage.css          Styles the event pages
       EventsPage.jsx          Lists general and personal events with filters
-      HomePage.jsx            Earlier signed-in welcome screen kept in the source
       LoginPage.css           Styles the sign-in screen and its responsive layout
       LoginPage.jsx           Displays the sign-in card and Google sign-in action
       ProfileHeatmap.jsx      Shows session activity by calendar day
