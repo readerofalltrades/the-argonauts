@@ -51,7 +51,7 @@ function WorkingOnPicker({ events, value, disabled, onChange }) {
   );
 }
 
-// The member's most recent ended session. Delete is offered only while it has no score.
+// The member's most recent ended session.
 function LastSession({ session, disabled, onChanged }) {
   const [confirming, setConfirming] = useState(false);
   const remove = useMutation({
@@ -88,7 +88,10 @@ function LastSession({ session, disabled, onChanged }) {
         {session.canDelete &&
           (confirming ? (
             <div className="timer-confirm timer-confirm-start" role="group" aria-label="Confirm deleting the last session">
-              <span>Are you sure?</span>
+              <span>
+                Are you sure?
+                {session.repTotal > 1 && ' All its reps are deleted.'}
+              </span>
               <Button
                 type="button"
                 className="timer-danger"
@@ -173,6 +176,12 @@ export default function TimerPage() {
     onError: refresh,
   });
 
+  const pause = useMutation({
+    mutationFn: ({ sessionId, action }) => api.post(`/sessions/${sessionId}/${action}`),
+    onSuccess: refresh,
+    onError: refresh,
+  });
+
   const serverNowMs = data ? now + data.clockOffsetMs : 0;
   const cards = (data?.presets ?? []).map((preset) => ({
     preset,
@@ -184,10 +193,8 @@ export default function TimerPage() {
 
   // When the countdown reaches zero, end the session once. The server caps the end at the planned
   // end, so a late call (sleeping laptop, hidden tab) still records the full planned time.
-  const activeRemainingMs = active
-    ? Date.parse(active.startedAt) + active.plannedSeconds * 1000 - serverNowMs
-    : null;
-  const timeIsUp = active !== null && activeRemainingMs <= 0;
+  // A paused session has no end time and never runs out.
+  const timeIsUp = active !== null && !active.paused && Date.parse(active.endsAt) <= serverNowMs;
   const activeId = active?.sessionId;
   const endSession = end.mutate;
   useEffect(() => {
@@ -216,7 +223,7 @@ export default function TimerPage() {
 
   // Show the running countdown in the browser tab.
   const tabTitle = running
-    ? `${formatCountdown(running.phase.remainingMs / 1000)} · ${phaseLabels[running.phase.name]}`
+    ? `${formatCountdown(running.phase.remainingMs / 1000)} · ${running.phase.paused ? 'Paused' : phaseLabels[running.phase.name]}`
     : null;
   useEffect(() => {
     const original = document.title;
@@ -298,10 +305,13 @@ export default function TimerPage() {
               starting={start.isPending && start.variables.presetId === preset.presetId}
               ending={end.isPending}
               stopping={stop.isPending}
+              pausing={pause.isPending}
               onStart={() => start.mutate({ presetId: preset.presetId })}
               onNextRep={() =>
                 start.mutate({ presetId: preset.presetId, continueSessionId: lastId })
               }
+              onPause={() => pause.mutate({ sessionId: active.sessionId, action: 'pause' })}
+              onResume={() => pause.mutate({ sessionId: active.sessionId, action: 'resume' })}
               onEnd={() => end.mutate(active.sessionId)}
               onStopRun={() => stop.mutate(lastId)}
             />
@@ -310,6 +320,12 @@ export default function TimerPage() {
           {end.isError && (
             <p className="timer-field-error" role="alert">
               Couldn’t end the session. It will be closed automatically when its time runs out.
+            </p>
+          )}
+
+          {pause.isError && (
+            <p className="timer-field-error" role="alert">
+              Couldn’t {pause.variables.action} the session. Try again.
             </p>
           )}
 

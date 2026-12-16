@@ -1,7 +1,16 @@
 // Run with: node --test server/src/tests/
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_PRESET, MAX_REPS, canContinueRun, runStateOf, validatePreset } from '../services/sessionRules.js';
+import {
+  DEFAULT_PRESET,
+  MAX_REPS,
+  canContinueRun,
+  computeSessionEnd,
+  isPastPlannedEnd,
+  runStateOf,
+  toClientSession,
+  validatePreset,
+} from '../services/sessionRules.js';
 
 const endedAt = new Date('2026-12-16T10:00:00Z');
 const minutesLater = (n) => new Date(endedAt.getTime() + n * 60 * 1000);
@@ -50,4 +59,33 @@ test('ending early, stopping, or deleting the timer ends the run', () => {
 test('only the same timer continues a run, and it may skip the break', () => {
   assert.equal(canContinueRun(round(), '1', minutesLater(1)), true);
   assert.equal(canContinueRun(round(), '2', minutesLater(6)), false);
+});
+
+// A one-hour session started at `endedAt` (10:00).
+const running = (changes) => ({
+  status: 'active', startedAt: endedAt, plannedSeconds: 3600, pausedAt: null, pausedSeconds: 0, ...changes,
+});
+
+test('pauses push the planned end back', () => {
+  const session = running({ pausedSeconds: 600 });
+  assert.equal(isPastPlannedEnd(session, minutesLater(69)), false);
+  assert.equal(isPastPlannedEnd(session, minutesLater(70)), true);
+  const end = computeSessionEnd(session, minutesLater(500));
+  assert.deepEqual([end.status, end.completionRatio, end.endedAt], ['completed', 1, minutesLater(70)]);
+});
+
+test('a paused session never runs out, and ending it counts only the work before the pause', () => {
+  const session = running({ pausedAt: minutesLater(30) });
+  assert.equal(isPastPlannedEnd(session, minutesLater(5000)), false);
+  assert.deepEqual(computeSessionEnd(session, minutesLater(40)), {
+    status: 'ended_early', completionRatio: 0.5, endedAt: minutesLater(40), pausedAt: null, pausedSeconds: 600,
+  });
+});
+
+test('the browser never gets pause lengths or the start time', () => {
+  const paused = toClientSession(running({ pausedAt: minutesLater(45), pausedSeconds: 300, runId: '1' }));
+  assert.deepEqual(paused, {
+    status: 'active', plannedSeconds: 3600, paused: true, endsAt: null, remainingSeconds: 1200,
+  });
+  assert.deepEqual(toClientSession(running({ pausedSeconds: 300 })).endsAt, minutesLater(65));
 });

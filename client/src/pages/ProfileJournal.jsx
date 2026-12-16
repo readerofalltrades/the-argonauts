@@ -88,10 +88,6 @@ export default function ProfileJournal({ userId }) {
                 </p>
               )}
             </div>
-
-            <strong className="profile-journal-points">
-              {session.points} pts
-            </strong>
           </li>
         ))}
       </ul>

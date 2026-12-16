@@ -169,6 +169,10 @@
   opacity: 0;
 }
 
+.timer-dial-paused {
+  --timer-ring: color-mix(in srgb, var(--timer-text) 55%, transparent);
+}
+
 .timer-readout {
   position: absolute;
   inset: 0;

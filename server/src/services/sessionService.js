@@ -2,8 +2,10 @@ import { withTransaction } from '../db/withTransaction.js';
 import { getConfigValue } from '../repositories/configRepository.js';
 import { findEventPhase, joinEvent } from '../repositories/eventParticipantRepository.js';
 import { findOngoingPlans } from '../repositories/eventRepository.js';
+import * as scoreRepository from '../repositories/scoreRepository.js';
 import * as sessionRepository from '../repositories/sessionRepository.js';
 import * as presetRepository from '../repositories/timerPresetRepository.js';
+import { scoreRun } from './scoreRules.js';
 import {
   DEFAULT_PRESET,
   FALLBACK_MAX_WORK_MINUTES,
@@ -18,6 +20,7 @@ import {
   isValidWorkMinutes,
   runStateOf,
   toWholeSecond,
+  totalPausedSeconds,
   validatePreset,
 } from './sessionRules.js';
 
@@ -63,11 +66,35 @@ async function requirePlan(conn, userId, eventId) {
   return plan;
 }
 
+// Scores every rep of a run, once nothing more can be added to it. Calling it again changes nothing.
+async function scoreFinishedRun(conn, userId, runId) {
+  if (!runId) return; // made before scoring existed
+  const reps = await scoreRepository.findRunReps(conn, userId, runId);
+  if (reps.some((rep) => rep.hasScore || rep.status === 'active')) return;
+
+  const seasonId = await scoreRepository.findScoringSeason(conn);
+  if (!seasonId) throw new SessionError(503, 'season_not_configured');
+
+  const points = scoreRun(reps);
+  for (const [i, { sessionId, completionRatio }] of reps.entries()) {
+    await scoreRepository.insertScore(conn, { userId, sessionId, seasonId, points: points[i], completionRatio });
+  }
+}
+
+// Drops the reps still left after `last`, the member's latest ended session, and scores the run.
+async function closeRun(conn, userId, last, now) {
+  await sessionRepository.markRunEnded(conn, last.sessionId, now);
+  await scoreFinishedRun(conn, userId, last.runId);
+}
+
 // The single place a session ends, whether the user pressed End, the timer ran out, or it was
-// found past its planned end. Scoring (next level) hooks in here, inside the same transaction.
-async function finishSession(conn, session, now) {
-  const end = computeSessionEnd({ ...session, now });
+// found past its planned end. A completed rep with more to come is scored later, with its run.
+async function finishSession(conn, userId, session, now) {
+  const end = computeSessionEnd(session, now);
   await sessionRepository.markSessionEnded(conn, session.sessionId, end);
+  if (end.status !== 'completed' || session.repNumber === session.repTotal) {
+    await scoreFinishedRun(conn, userId, session.runId);
+  }
   return { ...session, ...end };
 }
 
@@ -76,7 +103,7 @@ async function finishSession(conn, session, now) {
 async function finishIfExpired(conn, userId, now) {
   const active = await sessionRepository.findActiveSession(userId, conn, { forUpdate: true });
   if (active && isPastPlannedEnd(active, now)) {
-    await finishSession(conn, active, now);
+    await finishSession(conn, userId, active, now);
     return null;
   }
   return active;
@@ -120,6 +147,7 @@ export async function getTimerState(userId, requestedEventId) {
   const now = toWholeSecond(Date.now());
 
   return withTransaction(async (conn) => {
+    await presetRepository.lockUserPresets(userId, conn);
     const activeSession = await finishIfExpired(conn, userId, now);
     const maxWorkMinutes = await getMaxWorkMinutes(conn);
     const pomodoroEventId = await getPomodoroEventId(conn);
@@ -169,6 +197,7 @@ export async function createPreset(userId, eventId, preset) {
 // Editing a timer that still has rounds waiting drops those rounds; the next start is round 1.
 export async function updatePreset(userId, presetId, preset) {
   return withTransaction(async (conn) => {
+    await presetRepository.lockUserPresets(userId, conn);
     const error = validatePreset(preset, await getMaxWorkMinutes(conn));
     if (error) throw new SessionError(400, error);
 
@@ -179,7 +208,7 @@ export async function updatePreset(userId, presetId, preset) {
     }
     const now = toWholeSecond(Date.now());
     if (last?.presetId === String(presetId) && runStateOf(last, now) === 'waiting') {
-      await sessionRepository.markRunEnded(conn, last.sessionId, now);
+      await closeRun(conn, userId, last, now);
     }
     return { presetId: String(presetId), ...preset };
   });
@@ -194,7 +223,11 @@ export async function deletePreset(userId, presetId) {
     if ((await presetRepository.countPresets(userId, preset.eventId, conn)) <= 1) {
       throw new SessionError(409, 'last_preset');
     }
-    await requirePresetFree(conn, userId, presetId);
+    const last = await requirePresetFree(conn, userId, presetId);
+    const now = toWholeSecond(Date.now());
+    if (last?.presetId === String(presetId) && runStateOf(last, now) === 'waiting') {
+      await closeRun(conn, userId, last, now);
+    }
 
     await presetRepository.deletePreset(userId, presetId, conn);
   });
@@ -222,14 +255,18 @@ export async function startSession(userId, { presetId, continueSessionId = null 
     const last = await sessionRepository.findLastEndedSession(userId, conn);
     let repNumber = 1;
     let repTotal = preset.reps;
+    let runId; // undefined = a new run
     if (continueSessionId) {
       if (last?.sessionId !== continueSessionId || !canContinueRun(last, preset.presetId, now)) {
         throw new SessionError(409, 'round_not_available');
       }
       repNumber = last.repNumber + 1;
       repTotal = last.repTotal;
+      runId = last.runId;
     } else if (runStateOf(last, now) === 'break') {
       throw new SessionError(409, 'break_in_progress');
+    } else if (runStateOf(last, now) === 'waiting') {
+      await closeRun(conn, userId, last, now); // a fresh start replaces the unfinished run
     }
 
     const event = await resolveEvent(conn, userId, preset.eventId);
@@ -240,7 +277,10 @@ export async function startSession(userId, { presetId, continueSessionId = null 
       presetId: preset.presetId,
       repNumber,
       repTotal,
+      runId,
       startedAt: now,
+      pausedAt: null,
+      pausedSeconds: 0,
       plannedSeconds: preset.workMinutes * 60,
     };
     let sessionId;
@@ -261,7 +301,6 @@ export async function startSession(userId, { presetId, continueSessionId = null 
       endedAt: null,
       runEndedAt: null,
       completionRatio: null,
-      hasScore: false,
     };
   });
 }
@@ -269,16 +308,37 @@ export async function startSession(userId, { presetId, continueSessionId = null 
 // Ending an already-ended session returns it unchanged, so the "timer reached zero" call and
 // the lazy expiry can race without an error.
 export async function endSession(userId, sessionId) {
-  const now = toWholeSecond(Date.now());
-
   return withTransaction(async (conn) => {
+    await presetRepository.lockUserPresets(userId, conn);
+    const now = toWholeSecond(Date.now());
     const session = await sessionRepository.findUserSession(userId, sessionId, conn, { forUpdate: true });
     if (!session) throw new SessionError(404, 'session_not_found');
     if (session.status !== 'active') return session;
 
-    return finishSession(conn, session, now);
+    return finishSession(conn, userId, session, now);
   });
 }
+
+// Stops or restarts the countdown. Repeating a call changes nothing, so two tabs can't add up the
+// same pause twice. A session whose time ran out before the call is ended instead.
+async function changePause(userId, sessionId, paused) {
+  return withTransaction(async (conn) => {
+    await presetRepository.lockUserPresets(userId, conn);
+    const now = toWholeSecond(Date.now());
+    const session = await sessionRepository.findUserSession(userId, sessionId, conn, { forUpdate: true });
+    if (!session) throw new SessionError(404, 'session_not_found');
+    if (session.status !== 'active') throw new SessionError(409, 'session_not_active');
+    if (isPastPlannedEnd(session, now)) return finishSession(conn, userId, session, now);
+    if (Boolean(session.pausedAt) === paused) return session;
+
+    const pause = { pausedAt: paused ? now : null, pausedSeconds: totalPausedSeconds(session, now) };
+    await sessionRepository.setPause(conn, sessionId, pause);
+    return { ...session, ...pause };
+  });
+}
+
+export const pauseSession = (userId, sessionId) => changePause(userId, sessionId, true);
+export const resumeSession = (userId, sessionId) => changePause(userId, sessionId, false);
 
 // Ends a run during or after a break: skips the break and drops any rounds left. The rounds
 // already done stay. Repeating the call changes nothing.
@@ -286,29 +346,32 @@ export async function stopRun(userId, sessionId) {
   const now = toWholeSecond(Date.now());
 
   return withTransaction(async (conn) => {
+    await presetRepository.lockUserPresets(userId, conn);
     const session = await sessionRepository.findUserSession(userId, sessionId, conn, { forUpdate: true });
     if (!session) throw new SessionError(404, 'session_not_found');
     if (session.status === 'active') throw new SessionError(409, 'session_active');
+    // A stale tab may name an earlier rep; only the latest one can end its run.
+    const last = await sessionRepository.findLastEndedSession(userId, conn);
+    const active = await sessionRepository.findActiveSession(userId, conn);
+    if (active || last.sessionId !== session.sessionId) return session;
 
-    await sessionRepository.markRunEnded(conn, sessionId, now);
+    await closeRun(conn, userId, session, now);
     return { ...session, runEndedAt: session.runEndedAt ?? now };
   });
 }
 
-// Hard-deletes one of the member's ended sessions, unless it already has a score.
+// Hard-deletes one of the member's ended sessions with all its reps. The score it earned stays, so
+// a run that wasn't scored yet is scored first.
 export async function deleteSession(userId, sessionId) {
   return withTransaction(async (conn) => {
+    await presetRepository.lockUserPresets(userId, conn);
     const session = await sessionRepository.findUserSession(userId, sessionId, conn, { forUpdate: true });
     if (!session) throw new SessionError(404, 'session_not_found');
-    if (session.status === 'active') throw new SessionError(409, 'session_active');
-    if (!canDeleteSession(session)) throw new SessionError(409, 'session_has_score');
+    const active = await sessionRepository.findActiveSession(userId, conn);
+    const runIsActive = session.runId !== null && active?.runId === session.runId;
+    if (runIsActive || !canDeleteSession(session)) throw new SessionError(409, 'session_active');
 
-    try {
-      await sessionRepository.deleteSession(conn, userId, sessionId);
-    } catch (err) {
-      // A score was awarded between our check and the delete.
-      if (err.code === 'ER_ROW_IS_REFERENCED_2') throw new SessionError(409, 'session_has_score');
-      throw err;
-    }
+    await scoreFinishedRun(conn, userId, session.runId);
+    await sessionRepository.deleteSession(conn, userId, session);
   });
 }

@@ -11,8 +11,7 @@ export async function findRecentSessions(userId, { status, limit }) {
        p.name AS sessionName, -- NULL once its timer is deleted
        DATE_FORMAT(f.local_date, '%Y-%m-%d') AS localDate,
        f.status,
-       f.elapsed_seconds AS elapsedSeconds,
-       f.points
+       f.elapsed_seconds AS elapsedSeconds
      FROM v_session_facts AS f
      JOIN \`Event\` AS e ON e.event_id = f.event_id
      JOIN \`Session\` AS s ON s.session_id = f.session_id
@@ -69,8 +68,7 @@ export async function findStatisticsSummary(userId, days) {
     `SELECT
        COUNT(*) AS sessionCount,
        COALESCE(SUM(f.elapsed_seconds), 0) AS timeLoggedSeconds,
-       AVG(f.status = 'completed') AS completionRate,
-       COALESCE(SUM(f.points), 0) AS pointsEarned
+       AVG(f.status = 'completed') AS completionRate
      FROM v_session_facts AS f
      WHERE f.user_id = ?
        AND f.status IN ('completed', 'ended_early')
@@ -86,7 +84,6 @@ export async function findStatisticsSummary(userId, days) {
     sessionCount: Number(row.sessionCount),
     timeLoggedSeconds: Number(row.timeLoggedSeconds),
     completionRate: row.completionRate === null ? null : Number(row.completionRate),
-    pointsEarned: Number(row.pointsEarned),
   };
 }
 
@@ -106,7 +103,6 @@ export async function findStatisticsHistory(userId, days) {
      ),
      daily_activity AS (
        SELECT f.local_date,
-              SUM(f.points) AS points,
               SUM(f.exp_awarded) AS exp_earned
        FROM v_session_facts AS f
        WHERE f.user_id = ?
@@ -117,7 +113,6 @@ export async function findStatisticsHistory(userId, days) {
        GROUP BY f.local_date
      )
      SELECT DATE_FORMAT(d.local_date, '%Y-%m-%d') AS localDate,
-            COALESCE(a.points, 0) AS points,
             SUM(COALESCE(a.exp_earned, 0)) OVER (
               ORDER BY d.local_date
               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
@@ -128,9 +123,8 @@ export async function findStatisticsHistory(userId, days) {
     [days - 1, userId],
   );
 
-  return rows.map(({ localDate, points, cumulativeExp }) => ({
+  return rows.map(({ localDate, cumulativeExp }) => ({
     localDate,
-    points: Number(points),
     cumulativeExp: Number(cumulativeExp),
   }));
 }

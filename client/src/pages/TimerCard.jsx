@@ -37,7 +37,10 @@ export default function TimerCard({
   starting,
   ending,
   stopping,
+  pausing,
   onStart,
+  onPause,
+  onResume,
   onEnd,
   onNextRep,
   onStopRun,
@@ -126,7 +129,7 @@ export default function TimerCard({
           <TimerPresetForm mode="edit" preset={preset} limits={limits} onDone={() => setEditing(false)} />
         ) : (
           <>
-            <div className={`timer-dial timer-dial-${phase.name}`}>
+            <div className={`timer-dial timer-dial-${phase.name}${phase.paused ? ' timer-dial-paused' : ''}`}>
               <svg viewBox="0 0 200 200" aria-hidden="true">
                 <circle className="timer-ring-track" cx="100" cy="100" r={RING_RADIUS} />
                 <circle
@@ -139,7 +142,7 @@ export default function TimerCard({
                 />
               </svg>
               <div className="timer-readout">
-                <span className="timer-phase">{phaseLabels[phase.name]}</span>
+                <span className="timer-phase">{phase.paused ? 'Paused' : phaseLabels[phase.name]}</span>
                 <span className="timer-time" role="timer" aria-live="off">
                   {formatCountdown(phase.remainingMs / 1000)}
                 </span>
@@ -203,9 +206,19 @@ export default function TimerCard({
                     </Button>
                   </div>
                 ) : (
-                  <Button type="button" variant="outline" onClick={() => setConfirmingEnd(true)}>
-                    End early
-                  </Button>
+                  <>
+                    <Button
+                      type="button"
+                      className="timer-primary"
+                      disabled={pausing || ending}
+                      onClick={phase.paused ? onResume : onPause}
+                    >
+                      {phase.paused ? 'Resume' : 'Pause'}
+                    </Button>
+                    <Button type="button" variant="outline" onClick={() => setConfirmingEnd(true)}>
+                      End early
+                    </Button>
+                  </>
                 ))}
 
               {onBreak && (

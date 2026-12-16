@@ -29,7 +29,9 @@ export async function findPreset(userId, presetId, conn = pool) {
   return rows[0] ?? null;
 }
 
-// Locks the member's User row so concurrent creates/deletes are counted one at a time.
+// Locks the member's User row so their timer and session changes happen one at a time. Make it the
+// transaction's first query: later reads then see everything the previous change committed, and
+// all changes lock in the same order (saving a score also locks this row, through its FK).
 export async function lockUserPresets(userId, conn) {
   await conn.query('SELECT user_id FROM `User` WHERE user_id = ? FOR UPDATE', [userId]);
 }

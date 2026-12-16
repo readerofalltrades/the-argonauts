@@ -30,7 +30,7 @@ export const TIMER_TEMPLATES = [
 ];
 
 // What one timer card is doing right now.
-// focus: this card's session is running. break: the break after this card's completed session.
+// focus: this card's session is running, or paused with its time standing still. break: the break after this card's completed session.
 // waiting: the break is over and another rep is left. idle: ready to start rep 1.
 // Mirrors runStateOf in server/src/services/sessionRules.js, which has the final say.
 // The break length comes from the session's preset (joined by the server); edits are locked while it runs.
@@ -38,14 +38,17 @@ export function getCardPhase(state, preset, serverNowMs) {
   const { activeSession, lastSession } = state;
 
   if (activeSession?.presetId === preset.presetId) {
-    const startMs = Date.parse(activeSession.startedAt);
+    const { paused } = activeSession;
     const totalMs = activeSession.plannedSeconds * 1000;
     return {
       name: 'focus',
+      paused,
       rep: activeSession.repNumber,
       repTotal: activeSession.repTotal,
       totalMs,
-      remainingMs: Math.max(0, startMs + totalMs - serverNowMs),
+      remainingMs: paused
+        ? activeSession.remainingSeconds * 1000
+        : Math.max(0, Date.parse(activeSession.endsAt) - serverNowMs),
     };
   }
 

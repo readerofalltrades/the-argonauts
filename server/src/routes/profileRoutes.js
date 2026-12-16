@@ -8,6 +8,7 @@ import {
   findStatisticsHistory,
   findStatisticsBreakdowns,
 } from '../repositories/profileRepository.js';
+import { findTotalScore } from '../repositories/scoreRepository.js';
 
 export const profileRoutes = Router();
 
@@ -32,6 +33,13 @@ profileRoutes.get('/heatmap', requireAuth, async (req, res) => {
 
   const days = await findDailyActivity(req.user.user_id);
   res.json({ days });
+});
+
+// The only score a member sees: their total. Scores per session are never sent to the browser.
+profileRoutes.get('/score', requireAuth, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+
+  res.json({ score: await findTotalScore(req.user.user_id) });
 });
 
 profileRoutes.get('/streak', requireAuth, async (req, res) => {

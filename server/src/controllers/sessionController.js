@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import * as sessionService from '../services/sessionService.js';
-import { MAX_NAME_LENGTH, MAX_REPS } from '../services/sessionRules.js';
+import { MAX_NAME_LENGTH, MAX_REPS, toClientSession } from '../services/sessionRules.js';
 
 const MAX_ID = 18446744073709551615n;
 
@@ -50,7 +50,12 @@ export async function getTimer(req, res) {
   const { event } = req.query;
   if (event !== undefined && event !== 'focus' && !isValidId(event)) return badId(res, 'event_id');
   await respond(res, async () => {
-    res.json(await sessionService.getTimerState(req.user.user_id, event === 'focus' ? null : event));
+    const state = await sessionService.getTimerState(req.user.user_id, event === 'focus' ? null : event);
+    res.json({
+      ...state,
+      activeSession: toClientSession(state.activeSession),
+      lastSession: toClientSession(state.lastSession),
+    });
   });
 }
 
@@ -94,7 +99,7 @@ export async function startSession(req, res) {
   }
   await respond(res, async () => {
     const session = await sessionService.startSession(req.user.user_id, parsed.data);
-    res.status(201).json({ session, serverNow: new Date() });
+    res.status(201).json({ session: toClientSession(session), serverNow: new Date() });
   });
 }
 
@@ -102,7 +107,23 @@ export async function endSession(req, res) {
   if (!isValidId(req.params.sessionId)) return badId(res, 'session_id');
   await respond(res, async () => {
     const session = await sessionService.endSession(req.user.user_id, req.params.sessionId);
-    res.json({ session, serverNow: new Date() });
+    res.json({ session: toClientSession(session), serverNow: new Date() });
+  });
+}
+
+export async function pauseSession(req, res) {
+  if (!isValidId(req.params.sessionId)) return badId(res, 'session_id');
+  await respond(res, async () => {
+    const session = await sessionService.pauseSession(req.user.user_id, req.params.sessionId);
+    res.json({ session: toClientSession(session), serverNow: new Date() });
+  });
+}
+
+export async function resumeSession(req, res) {
+  if (!isValidId(req.params.sessionId)) return badId(res, 'session_id');
+  await respond(res, async () => {
+    const session = await sessionService.resumeSession(req.user.user_id, req.params.sessionId);
+    res.json({ session: toClientSession(session), serverNow: new Date() });
   });
 }
 
@@ -110,7 +131,7 @@ export async function stopRun(req, res) {
   if (!isValidId(req.params.sessionId)) return badId(res, 'session_id');
   await respond(res, async () => {
     const session = await sessionService.stopRun(req.user.user_id, req.params.sessionId);
-    res.json({ session, serverNow: new Date() });
+    res.json({ session: toClientSession(session), serverNow: new Date() });
   });
 }
 
