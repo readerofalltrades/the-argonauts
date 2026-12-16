@@ -23,6 +23,7 @@ import {
   totalPausedSeconds,
   validatePreset,
 } from './sessionRules.js';
+import { recordWork } from './streakService.js';
 
 // Expected failures; the controller turns these into HTTP responses.
 export class SessionError extends Error {
@@ -92,6 +93,7 @@ async function closeRun(conn, userId, last, now) {
 async function finishSession(conn, userId, session, now) {
   const end = computeSessionEnd(session, now);
   await sessionRepository.markSessionEnded(conn, session.sessionId, end);
+  await recordWork(conn, userId, session.startedAt);
   if (end.status !== 'completed' || session.repNumber === session.repTotal) {
     await scoreFinishedRun(conn, userId, session.runId);
   }
@@ -107,6 +109,18 @@ async function finishIfExpired(conn, userId, now) {
     return null;
   }
   return active;
+}
+
+// Closes a timer that ran out while the app was closed, so the profile shows its score and streak.
+export async function closeExpiredSession(userId) {
+  const now = toWholeSecond(Date.now());
+  const active = await sessionRepository.findActiveSession(userId);
+  if (!active || !isPastPlannedEnd(active, now)) return;
+
+  await withTransaction(async (conn) => {
+    await presetRepository.lockUserPresets(userId, conn);
+    await finishIfExpired(conn, userId, now);
+  });
 }
 
 // A timer can't be edited or deleted while its session runs or during the break after it:

@@ -1,16 +1,33 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.js';
 import {
   findDailyActivity,
   findRecentSessions,
-  findStreak,
   findStatisticsSummary,
   findStatisticsHistory,
   findStatisticsBreakdowns,
 } from '../repositories/profileRepository.js';
 import { findTotalScore } from '../repositories/scoreRepository.js';
+import { updateTimeZone } from '../repositories/userRepository.js';
+import { closeExpiredSession } from '../services/sessionService.js';
+import { isValidTimeZone, localDateOf } from '../services/streakRules.js';
+import { getStreak } from '../services/streakService.js';
 
 export const profileRoutes = Router();
+
+const todayFor = (user) => localDateOf(new Date(), user.time_zone);
+
+const timeZoneBody = z.object({ timeZone: z.string().min(1).max(64).refine(isValidTimeZone) });
+
+// The browser sends its time zone when it differs from the saved one.
+profileRoutes.put('/time-zone', requireAuth, async (req, res) => {
+  const parsed = timeZoneBody.safeParse(req.body);
+  if (!parsed.success || !(await updateTimeZone(req.user.user_id, parsed.data.timeZone))) {
+    return res.status(400).json({ error: 'invalid_time_zone' });
+  }
+  res.status(204).end();
+});
 
 profileRoutes.get('/journal', requireAuth, async (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -31,22 +48,24 @@ profileRoutes.get('/journal', requireAuth, async (req, res) => {
 profileRoutes.get('/heatmap', requireAuth, async (req, res) => {
   res.set('Cache-Control', 'no-store');
 
-  const days = await findDailyActivity(req.user.user_id);
-  res.json({ days });
+  const today = todayFor(req.user);
+  const days = await findDailyActivity(req.user.user_id, today);
+  res.json({ today, days });
 });
 
 // The only score a member sees: their total. Scores per session are never sent to the browser.
 profileRoutes.get('/score', requireAuth, async (req, res) => {
   res.set('Cache-Control', 'no-store');
 
+  await closeExpiredSession(req.user.user_id);
   res.json({ score: await findTotalScore(req.user.user_id) });
 });
 
 profileRoutes.get('/streak', requireAuth, async (req, res) => {
   res.set('Cache-Control', 'no-store');
 
-  const streak = await findStreak(req.user.user_id);
-  res.json({ streak });
+  await closeExpiredSession(req.user.user_id);
+  res.json({ streak: await getStreak(req.user) });
 });
 
 profileRoutes.get('/statistics', requireAuth, async (req, res) => {
@@ -60,11 +79,12 @@ profileRoutes.get('/statistics', requireAuth, async (req, res) => {
 
   const days = Number(range);
   const userId = req.user.user_id;
+  const today = todayFor(req.user);
 
   const [summary, history, { byEventType, byWeekdayHour }] = await Promise.all([
-    findStatisticsSummary(userId, days),
-    findStatisticsHistory(userId, days),
-    findStatisticsBreakdowns(userId, days),
+    findStatisticsSummary(userId, days, today),
+    findStatisticsHistory(userId, days, today),
+    findStatisticsBreakdowns(userId, days, today),
   ]);
 
   res.json({

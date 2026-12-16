@@ -72,7 +72,7 @@ export default function ProfileStatisticsBreakdowns({
               tabIndex={0}
             >
               <table className="profile-hourly-table">
-                <caption>Session starts in Dhaka time</caption>
+                <caption>Session starts in your local time</caption>
                 <thead>
                   <tr>
                     <th scope="col">Day</th>

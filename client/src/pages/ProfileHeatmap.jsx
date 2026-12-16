@@ -2,21 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
 const DAY_COUNT = 365;
 
 export default function ProfileHeatmap({ userId }) {
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['profile', 'heatmap', userId],
-    queryFn: async () => {
-      const result = await api.get('/profile/heatmap');
-      const today = new Date(Date.now() + DHAKA_OFFSET_MS);
-
-      return {
-        ...result,
-        dhakaDayStart: today.setUTCHours(0, 0, 0, 0),
-      };
-    },
+    queryFn: () => api.get('/profile/heatmap'),
     retry: false,
   });
 
@@ -43,8 +34,8 @@ export default function ProfileHeatmap({ userId }) {
     data.days.map(({ localDate, sessionCount }) => [localDate, sessionCount]),
   );
 
-  // Use the same UTC+6 calendar date as the SQL view.
-  const start = data.dhakaDayStart - (DAY_COUNT - 1) * DAY_MS;
+  // The server says which day it is for the member. Dates are handled as UTC midnights from here.
+  const start = Date.parse(`${data.today}T00:00:00Z`) - (DAY_COUNT - 1) * DAY_MS;
 
   const firstWeekOffset = (new Date(start).getUTCDay() + 6) % 7;
   const days = Array.from({ length: DAY_COUNT }, (_, index) => {

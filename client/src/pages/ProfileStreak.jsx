@@ -1,6 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
+// Whole hours while there are any, then minutes.
+function formatTimeLeft(seconds) {
+  const minutes = Math.ceil(seconds / 60);
+  return minutes >= 60 ? `${Math.floor(minutes / 60)} h` : `${minutes} min`;
+}
+
+function nextStep({ currentDays, doneToday, minutesToWork, secondsLeftToday }) {
+  if (doneToday) return 'Done for today.';
+  if (currentDays === 0) return `Work ${minutesToWork} min today to start a streak.`;
+  return `Work ${minutesToWork} min in the next ${formatTimeLeft(secondsLeftToday)} to keep your streak.`;
+}
+
 export default function ProfileStreak({ userId }) {
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['profile', 'streak', userId],
@@ -27,21 +39,16 @@ export default function ProfileStreak({ userId }) {
     );
   }
 
-  const { currentDays, longestDays, lastQualifyingDate } = data.streak;
+  const { currentDays, longestDays, saveInUse } = data.streak;
 
   return (
     <div className="profile-streak">
       <strong className="profile-streak-count">
         {currentDays} {currentDays === 1 ? 'day' : 'days'}
       </strong>
+      <p>{nextStep(data.streak)}</p>
+      {saveInUse && <p>You missed yesterday. This week’s free pass is covering it.</p>}
       <p>Longest streak: {longestDays} {longestDays === 1 ? 'day' : 'days'}</p>
-
-      {lastQualifyingDate && (
-        <p>
-          Last qualifying day:{' '}
-          <time dateTime={lastQualifyingDate}>{lastQualifyingDate}</time>
-        </p>
-      )}
     </div>
   );
 }

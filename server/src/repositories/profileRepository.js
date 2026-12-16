@@ -26,7 +26,8 @@ export async function findRecentSessions(userId, { status, limit }) {
   return { sessions: rows.slice(0, limit), hasMore: rows.length > limit };
 }
 
-export async function findDailyActivity(userId) {
+// `today` is the member's current day, 'YYYY-MM-DD' in their time zone, like the view's local_date.
+export async function findDailyActivity(userId, today) {
   const [rows] = await pool.execute(
     `SELECT
        DATE_FORMAT(f.local_date, '%Y-%m-%d') AS localDate,
@@ -34,36 +35,16 @@ export async function findDailyActivity(userId) {
      FROM v_session_facts AS f
      WHERE f.user_id = ?
        AND f.status IN ('completed', 'ended_early')
-       AND f.local_date BETWEEN
-         DATE(UTC_TIMESTAMP() + INTERVAL 6 HOUR) - INTERVAL 364 DAY
-         AND DATE(UTC_TIMESTAMP() + INTERVAL 6 HOUR)
+       AND f.local_date BETWEEN CAST(? AS DATE) - INTERVAL 364 DAY AND CAST(? AS DATE)
      GROUP BY f.local_date
      ORDER BY f.local_date`,
-    [userId],
+    [userId, today, today],
   );
 
   return rows;
 }
 
-export async function findStreak(userId) {
-  const [rows] = await pool.execute(
-    `SELECT
-       current_count AS currentDays,
-       longest_count AS longestDays,
-       DATE_FORMAT(last_qualifying_date, '%Y-%m-%d') AS lastQualifyingDate
-     FROM \`Streak\`
-     WHERE user_id = ?`,
-    [userId],
-  );
-
-  return rows[0] ?? {
-    currentDays: 0,
-    longestDays: 0,
-    lastQualifyingDate: null,
-  };
-}
-
-export async function findStatisticsSummary(userId, days) {
+export async function findStatisticsSummary(userId, days, today) {
   const [rows] = await pool.execute(
     `SELECT
        COUNT(*) AS sessionCount,
@@ -72,10 +53,8 @@ export async function findStatisticsSummary(userId, days) {
      FROM v_session_facts AS f
      WHERE f.user_id = ?
        AND f.status IN ('completed', 'ended_early')
-       AND f.local_date BETWEEN
-         DATE_SUB(DATE(UTC_TIMESTAMP() + INTERVAL 6 HOUR), INTERVAL ? DAY)
-         AND DATE(UTC_TIMESTAMP() + INTERVAL 6 HOUR)`,
-    [userId, days - 1],
+       AND f.local_date BETWEEN CAST(? AS DATE) - INTERVAL ? DAY AND CAST(? AS DATE)`,
+    [userId, today, days - 1, today],
   );
 
   const row = rows[0];
@@ -87,19 +66,16 @@ export async function findStatisticsSummary(userId, days) {
   };
 }
 
-export async function findStatisticsHistory(userId, days) {
+export async function findStatisticsHistory(userId, days, today) {
   const [rows] = await pool.execute(
     `WITH RECURSIVE date_range AS (
-       SELECT DATE_SUB(
-         DATE(UTC_TIMESTAMP() + INTERVAL 6 HOUR),
-         INTERVAL ? DAY
-       ) AS local_date
+       SELECT CAST(? AS DATE) - INTERVAL ? DAY AS local_date
 
        UNION ALL
 
        SELECT local_date + INTERVAL 1 DAY
        FROM date_range
-       WHERE local_date < DATE(UTC_TIMESTAMP() + INTERVAL 6 HOUR)
+       WHERE local_date < CAST(? AS DATE)
      ),
      daily_activity AS (
        SELECT f.local_date,
@@ -120,7 +96,7 @@ export async function findStatisticsHistory(userId, days) {
      FROM date_range AS d
      LEFT JOIN daily_activity AS a ON a.local_date = d.local_date
      ORDER BY d.local_date`,
-    [days - 1, userId],
+    [today, days - 1, today, userId],
   );
 
   return rows.map(({ localDate, cumulativeExp }) => ({
@@ -129,16 +105,14 @@ export async function findStatisticsHistory(userId, days) {
   }));
 }
 
-export async function findStatisticsBreakdowns(userId, days) {
+export async function findStatisticsBreakdowns(userId, days, today) {
   const filter = `
     FROM v_session_facts AS f
     WHERE f.user_id = ?
       AND f.status IN ('completed', 'ended_early')
-      AND f.local_date BETWEEN
-        DATE_SUB(DATE(UTC_TIMESTAMP() + INTERVAL 6 HOUR), INTERVAL ? DAY)
-        AND DATE(UTC_TIMESTAMP() + INTERVAL 6 HOUR)
+      AND f.local_date BETWEEN CAST(? AS DATE) - INTERVAL ? DAY AND CAST(? AS DATE)
   `;
-  const params = [userId, days - 1];
+  const params = [userId, today, days - 1, today];
 
   const [[eventTypeRows], [weekdayHourRows]] = await Promise.all([
     pool.execute(
