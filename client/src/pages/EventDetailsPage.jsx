@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useAuth } from '@/auth/authContext';
+import EventProgress from '@/components/EventProgress';
 import SignedInNav from '@/components/SignedInNav';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -44,10 +45,6 @@ function EventRulesAndScoring({ rules, scoring }) {
           </ul>
         ) : (
           <p>No scoring options are configured.</p>
-        )}
-
-        {scoring?.difficultyMultiplier != null && (
-          <p>Difficulty multiplier: ×{scoring.difficultyMultiplier}</p>
         )}
       </section>
     </div>
@@ -183,7 +180,6 @@ export default function EventDetailsPage() {
   const isMissing = error?.status === 404 || error?.status === 400;
   const canManage =
     event?.isCreator &&
-    !event.isTimerEvent &&
     event.phase !== 'archived' &&
     (event.eventType === 'personal' || user.role === 'admin');
 
@@ -230,7 +226,7 @@ export default function EventDetailsPage() {
                   </dd>
                 </div>
                 <div>
-                  <dt>Ends (Dhaka)</dt>
+                  <dt>{event.eventType === 'personal' ? 'Deadline (Dhaka)' : 'Ends (Dhaka)'}</dt>
                   <dd>
                     {event.endAt ? (
                       <time dateTime={event.endAt}>
@@ -241,13 +237,35 @@ export default function EventDetailsPage() {
                     )}
                   </dd>
                 </div>
-                <div>
-                  <dt>Organizer</dt>
-                  <dd>{event.creatorName}</dd>
-                </div>
+                {event.eventType === 'general' && (
+                  <div>
+                    <dt>Organizer</dt>
+                    <dd>{event.creatorName}</dd>
+                  </div>
+                )}
               </dl>
 
-              <EventRulesAndScoring rules={event.rules} scoring={event.scoring} />
+              {event.eventType === 'personal' ? (
+                <>
+                  <EventProgress
+                    goalMinutes={event.goalMinutes}
+                    loggedSeconds={event.loggedSeconds}
+                    sessionCount={event.sessionCount}
+                  />
+                  {event.phase === 'ongoing' && (
+                    <Button asChild className="events-primary">
+                      <Link to={`/timer?event=${event.eventId}`}>Work on this</Link>
+                    </Button>
+                  )}
+                  {event.phase === 'ended' && (
+                    <p className="events-meta">
+                      The deadline has passed. Edit the event to extend it and log more work.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <EventRulesAndScoring rules={event.rules} scoring={event.scoring} />
+              )}
               <EventMembership key={event.eventId} event={event} userId={user.id} />
 
               {canManage && (

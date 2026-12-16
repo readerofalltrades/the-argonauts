@@ -18,6 +18,7 @@ function toPublicUser(u) {
     avatarUrl: u.avatar_url,
     role: u.role,
     exp: u.exp,
+    timeZone: u.time_zone,
   };
 }
 

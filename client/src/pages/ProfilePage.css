@@ -223,7 +223,7 @@
 
 .profile-journal-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.5rem 1.25rem;
   padding: 0.875rem 1rem;
@@ -232,25 +232,11 @@
   overflow-wrap: anywhere;
 }
 
-.profile-journal-points {
-  color: var(--profile-accent);
-}
-
 .profile-journal-retry {
   margin-top: 0.75rem;
   color: var(--profile-text);
   text-decoration: underline;
   text-underline-offset: 0.2em;
-}
-
-@media (max-width: 480px) {
-  .profile-journal-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .profile-journal-row > :first-child {
-    grid-column: 1 / -1;
-  }
 }
 
 .profile-streak {
@@ -322,7 +308,7 @@
 
 @media (min-width: 768px) {
   .profile-statistics-summary {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -330,12 +316,6 @@
 .profile-statistics-charts {
   display: grid;
   gap: 0.75rem;
-}
-
-@media (min-width: 768px) {
-  .profile-statistics-charts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 .profile-statistics-charts .profile-statistics-metric {
@@ -351,10 +331,6 @@
 .profile-statistics-chart line {
   stroke: var(--profile-muted);
   stroke-opacity: 0.5;
-}
-
-.profile-statistics-chart rect {
-  fill: var(--profile-accent);
 }
 
 .profile-statistics-chart polyline {

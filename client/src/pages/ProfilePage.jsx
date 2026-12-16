@@ -9,6 +9,7 @@ import ProfileStreak from './ProfileStreak.jsx';
 import { Tabs } from 'radix-ui';
 import ProfileStatistics from './ProfileStatistics.jsx';
 import SignedInNav from '@/components/SignedInNav';
+import TotalScore from '@/components/TotalScore';
 import { Link } from 'react-router';
 
 export default function ProfilePage() {
@@ -47,7 +48,7 @@ export default function ProfilePage() {
 
               <div className="profile-identity-text">
                 <h1>{user.displayName}</h1>
-                <p>{user.exp} EXP</p>
+                <p><TotalScore userId={user.id} /></p>
               </div>
             </div>
 

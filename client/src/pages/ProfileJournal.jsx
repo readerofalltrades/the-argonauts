@@ -70,8 +70,12 @@ export default function ProfileJournal({ userId }) {
         {data.sessions.map((session) => (
           <li className="profile-journal-row" key={session.sessionId}>
             <div>
-              <strong>{session.eventTitle}</strong>
-              <p>{sessionStatus[session.status] ?? session.status}</p>
+              <strong>{session.eventTitle ?? 'Just focus'}</strong>
+              <p>
+                {session.sessionName ?? 'Session'}
+                {' · '}
+                {sessionStatus[session.status] ?? session.status}
+              </p>
             </div>
 
             <div>
@@ -84,10 +88,6 @@ export default function ProfileJournal({ userId }) {
                 </p>
               )}
             </div>
-
-            <strong className="profile-journal-points">
-              {session.points} pts
-            </strong>
           </li>
         ))}
       </ul>

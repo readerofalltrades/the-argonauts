@@ -1,5 +1,6 @@
 import { Navigate, Outlet } from 'react-router';
 import { useAuth } from './authContext';
+import { useTimeZoneSync } from './useTimeZoneSync';
 
 function Message({ children }) {
   return (
@@ -11,6 +12,7 @@ function Message({ children }) {
 
 export default function ProtectedRoute() {
   const { user, isLoading, isError } = useAuth();
+  useTimeZoneSync(user);
 
   if (isLoading) return <Message>Loading…</Message>;
   if (isError) return <Message>Can't reach the server. Is the API running?</Message>;

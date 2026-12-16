@@ -74,7 +74,6 @@ export default function ProfileStatistics({ userId }) {
                 ? '—'
                 : percentFormat.format(summary.completionRate),
             ],
-            ['Points earned', numberFormat.format(summary.pointsEarned)],
           ].map(([label, value]) => (
             <Card key={label} className="profile-statistics-metric">
               <CardContent className="profile-statistics-metric-content">

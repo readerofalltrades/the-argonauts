@@ -14,37 +14,62 @@ export function formatDuration(totalSeconds) {
   return seconds === 0 ? `${minutes} min` : `${minutes} min ${seconds} s`;
 }
 
+// Minutes as "45 min", "1 h" or "1 h 30 min".
+export function formatMinutes(totalMinutes) {
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return [hours > 0 && `${hours} h`, (minutes > 0 || hours === 0) && `${minutes} min`]
+    .filter(Boolean)
+    .join(' ');
+}
+
+// Starting points offered when adding a timer. The member can change every value.
+export const TIMER_TEMPLATES = [
+  { name: 'Short Work', workMinutes: 25, breakMinutes: 5, reps: 3 },
+  { name: 'Marathon', workMinutes: 105, breakMinutes: 15, reps: 3 },
+];
+
 // What one timer card is doing right now.
-// focus: this card's session is running. break: the break after this card's completed session.
-// idle: ready to start. skippedBreakId: a session whose break the user skipped.
+// focus: this card's session is running, or paused with its time standing still. break: the break after this card's completed session.
+// waiting: the break is over and another rep is left. idle: ready to start rep 1.
+// Mirrors runStateOf in server/src/services/sessionRules.js, which has the final say.
 // The break length comes from the session's preset (joined by the server); edits are locked while it runs.
-export function getCardPhase(state, preset, serverNowMs, skippedBreakId) {
+export function getCardPhase(state, preset, serverNowMs) {
   const { activeSession, lastSession } = state;
 
   if (activeSession?.presetId === preset.presetId) {
-    const startMs = Date.parse(activeSession.startedAt);
+    const { paused } = activeSession;
     const totalMs = activeSession.plannedSeconds * 1000;
     return {
       name: 'focus',
+      paused,
+      rep: activeSession.repNumber,
+      repTotal: activeSession.repTotal,
       totalMs,
-      remainingMs: Math.max(0, startMs + totalMs - serverNowMs),
+      remainingMs: paused
+        ? activeSession.remainingSeconds * 1000
+        : Math.max(0, Date.parse(activeSession.endsAt) - serverNowMs),
     };
   }
+
+  const workMs = preset.workMinutes * 60 * 1000;
 
   if (
     !activeSession &&
     lastSession?.presetId === preset.presetId &&
     lastSession.status === 'completed' &&
-    lastSession.breakMinutes > 0 &&
-    lastSession.sessionId !== skippedBreakId
+    !lastSession.runEndedAt
   ) {
+    const { repNumber: rep, repTotal } = lastSession;
     const totalMs = lastSession.breakMinutes * 60 * 1000;
     const remainingMs = Date.parse(lastSession.endedAt) + totalMs - serverNowMs;
     if (remainingMs > 0) {
-      return { name: 'break', totalMs, remainingMs };
+      return { name: 'break', rep, repTotal, totalMs, remainingMs };
+    }
+    if (rep < repTotal) {
+      return { name: 'waiting', rep: rep + 1, repTotal, waitedMs: -remainingMs, totalMs: workMs, remainingMs: workMs };
     }
   }
 
-  const totalMs = preset.workMinutes * 60 * 1000;
-  return { name: 'idle', totalMs, remainingMs: totalMs };
+  return { name: 'idle', rep: 1, repTotal: preset.reps, totalMs: workMs, remainingMs: workMs };
 }

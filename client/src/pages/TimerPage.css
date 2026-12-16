@@ -32,14 +32,6 @@
   margin-inline: auto;
 }
 
-.timer-page-title {
-  grid-column: 1 / -1;
-  margin: 0;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: clamp(2rem, 4vw, 2.5rem);
-  line-height: 1.15;
-}
-
 @media (min-width: 900px) {
   .timer-layout {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -172,8 +164,13 @@
   transition: stroke-dashoffset 250ms linear;
 }
 
-.timer-dial-idle .timer-ring-progress {
+.timer-dial-idle .timer-ring-progress,
+.timer-dial-waiting .timer-ring-progress {
   opacity: 0;
+}
+
+.timer-dial-paused {
+  --timer-ring: color-mix(in srgb, var(--timer-text) 55%, transparent);
 }
 
 .timer-readout {
@@ -193,7 +190,8 @@
   color: var(--timer-ring);
 }
 
-.timer-dial-idle .timer-phase {
+.timer-dial-idle .timer-phase,
+.timer-dial-waiting .timer-phase {
   color: color-mix(in srgb, var(--timer-text) 70%, transparent);
 }
 
@@ -217,6 +215,18 @@
   min-width: 10rem;
   background: var(--timer-text);
   color: var(--timer-surface);
+}
+
+.timer-templates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.timer-page .timer-templates button {
+  border-color: color-mix(in srgb, var(--timer-text) 30%, transparent);
+  background: var(--timer-bg);
+  color: var(--timer-text);
 }
 
 .timer-form-actions {
@@ -273,7 +283,7 @@
   font-weight: 600;
 }
 
-.timer-field input {
+.timer-field :is(input, select) {
   width: 100%;
   padding: 0.5rem 0.625rem;
   border: 1px solid color-mix(in srgb, var(--timer-text) 30%, transparent);
@@ -283,7 +293,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.timer-field input:disabled {
+.timer-field :is(input, select):disabled {
   opacity: 0.6;
 }
 
@@ -297,6 +307,10 @@
 
 .timer-page .timer-field-error {
   color: var(--timer-danger);
+}
+
+.timer-page .timer-working-on select {
+  background: var(--timer-surface);
 }
 
 .timer-last {

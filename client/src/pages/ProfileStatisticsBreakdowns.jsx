@@ -1,8 +1,9 @@
 import { Card, CardContent } from '@/components/ui/card';
 
 const eventTypes = [
-  ['general', 'General'],
-  ['personal', 'Personal'],
+  ['focus', 'Just focus'],
+  ['personal', 'My events'],
+  ['general', 'General events'],
 ];
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const hours = Array.from({ length: 24 }, (_, hour) => hour);
@@ -28,7 +29,7 @@ export default function ProfileStatisticsBreakdowns({
     <div className="profile-statistics-charts">
       <Card className="profile-statistics-metric">
         <CardContent className="profile-statistics-metric-content">
-          <h2>General vs Personal</h2>
+          <h2>What you worked on</h2>
 
           {total === 0 ? (
             <p>No sessions in this range.</p>
@@ -71,7 +72,7 @@ export default function ProfileStatisticsBreakdowns({
               tabIndex={0}
             >
               <table className="profile-hourly-table">
-                <caption>Session starts in Dhaka time</caption>
+                <caption>Session starts in your local time</caption>
                 <thead>
                   <tr>
                     <th scope="col">Day</th>

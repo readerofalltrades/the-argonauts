@@ -1,9 +1,10 @@
 // Pure session rules: no database, no clock reads. Kept separate so they can be unit-tested.
 
-export const DEFAULT_PRESET = Object.freeze({ name: 'Session', workMinutes: 60, breakMinutes: 0 });
+export const DEFAULT_PRESET = Object.freeze({ name: 'Session', workMinutes: 60, breakMinutes: 0, reps: 1 });
 export const MAX_PRESETS = 3;
 export const MAX_NAME_LENGTH = 40; // matches TimerPreset.name VARCHAR(40)
 export const MIN_WORK_MINUTES = 1;
+export const MAX_REPS = 10; // matches chk_timerpreset_reps
 export const FALLBACK_MAX_WORK_MINUTES = 240; // used only if Config['session.max_planned_minutes'] is missing
 
 // DATETIME columns have no fractional seconds and MySQL rounds them, so drop milliseconds first.
@@ -11,28 +12,73 @@ export function toWholeSecond(ms) {
   return new Date(Math.floor(ms / 1000) * 1000);
 }
 
-export function plannedEndOf({ startedAt, plannedSeconds }) {
-  return new Date(startedAt.getTime() + plannedSeconds * 1000);
+// Pauses that are over push the end back. While a pause is running there is no planned end yet.
+export function plannedEndOf({ startedAt, plannedSeconds, pausedSeconds }) {
+  return new Date(startedAt.getTime() + (plannedSeconds + pausedSeconds) * 1000);
 }
 
-// How a session ends at `now`. The end is clamped to [startedAt, plannedEnd]: time past the
-// planned end earns nothing extra, and a stale tab ending late still ends at the planned end.
+// Work done by `now`, in seconds: the clock stands still during a pause and stops at the planned length.
+function workedSecondsAt({ startedAt, plannedSeconds, pausedAt, pausedSeconds }, now) {
+  const elapsed = ((pausedAt ?? now).getTime() - startedAt.getTime()) / 1000 - pausedSeconds;
+  return Math.min(Math.max(elapsed, 0), plannedSeconds);
+}
+
+// All pauses so far, including the one still running.
+export function totalPausedSeconds({ pausedAt, pausedSeconds }, now) {
+  return pausedSeconds + (pausedAt ? Math.max(0, (now.getTime() - pausedAt.getTime()) / 1000) : 0);
+}
+
+// How a session ends at `now`. A completed one ends at its planned end: time past it earns nothing
+// extra, also when a stale tab ends it late. Ending during a pause counts the work before the pause.
 // Ratio is rounded DOWN to 4 places so an early end can never display as 1.0000.
-export function computeSessionEnd({ startedAt, plannedSeconds, now }) {
-  const plannedEnd = plannedEndOf({ startedAt, plannedSeconds });
-  const endMs = Math.min(Math.max(now.getTime(), startedAt.getTime()), plannedEnd.getTime());
-  const elapsedSeconds = (endMs - startedAt.getTime()) / 1000;
-  const completed = elapsedSeconds >= plannedSeconds;
+export function computeSessionEnd(session, now) {
+  const { startedAt, plannedSeconds } = session;
+  const workedSeconds = workedSecondsAt(session, now);
+  const completed = workedSeconds >= plannedSeconds;
 
   return {
-    endedAt: new Date(endMs),
+    endedAt: completed ? plannedEndOf(session) : new Date(Math.max(now.getTime(), startedAt.getTime())),
     status: completed ? 'completed' : 'ended_early',
-    completionRatio: completed ? 1 : Math.floor((elapsedSeconds / plannedSeconds) * 10000) / 10000,
+    completionRatio: completed ? 1 : Math.floor((workedSeconds / plannedSeconds) * 10000) / 10000,
+    pausedAt: null,
+    pausedSeconds: totalPausedSeconds(session, now),
   };
 }
 
 export function isPastPlannedEnd(session, now) {
-  return now.getTime() >= plannedEndOf(session).getTime();
+  return !session.pausedAt && now.getTime() >= plannedEndOf(session).getTime();
+}
+
+// A session as the browser may see it. Pause lengths stay on the server, and so does the start
+// time, because start + length + pauses = end would give them away.
+export function toClientSession(session) {
+  if (!session) return null;
+  const { startedAt, pausedAt, pausedSeconds, runId, ...visible } = session;
+  if (session.status !== 'active') return visible;
+
+  const paused = Boolean(pausedAt);
+  return {
+    ...visible,
+    paused,
+    endsAt: paused ? null : plannedEndOf(session),
+    remainingSeconds: paused ? session.plannedSeconds - workedSecondsAt(session, pausedAt) : null,
+  };
+}
+
+// Where a run of rounds stands after its latest ended session.
+//   'break'   the break after that round is still going; no other timer may start
+//   'waiting' the break is over and another round is left, ready to start
+//   'none'    nothing to continue: ended early, stopped, finished, or its timer was deleted
+export function runStateOf(last, now) {
+  if (!last || last.status !== 'completed' || last.runEndedAt || !last.presetId) return 'none';
+  const breakEndMs = last.endedAt.getTime() + last.breakMinutes * 60 * 1000;
+  if (now.getTime() < breakEndMs) return 'break';
+  return last.repNumber < last.repTotal ? 'waiting' : 'none';
+}
+
+// Whether `presetId` may start the round after `last`. Skipping the break is allowed.
+export function canContinueRun(last, presetId, now) {
+  return runStateOf(last, now) !== 'none' && last.presetId === presetId && last.repNumber < last.repTotal;
 }
 
 export function isValidWorkMinutes(workMinutes, maxWorkMinutes) {
@@ -40,18 +86,18 @@ export function isValidWorkMinutes(workMinutes, maxWorkMinutes) {
 }
 
 // Returns an error code, or null when the preset is valid.
-export function validatePreset({ name, workMinutes, breakMinutes }, maxWorkMinutes) {
+export function validatePreset({ name, workMinutes, breakMinutes, reps }, maxWorkMinutes) {
   if (typeof name !== 'string' || name.trim().length < 1 || name.trim().length > MAX_NAME_LENGTH) {
     return 'name_out_of_range';
   }
   if (!isValidWorkMinutes(workMinutes, maxWorkMinutes)) return 'work_out_of_range';
   if (!Number.isInteger(breakMinutes) || breakMinutes < 0) return 'break_out_of_range';
   if (breakMinutes > workMinutes) return 'break_longer_than_work';
+  if (!Number.isInteger(reps) || reps < 1 || reps > MAX_REPS) return 'reps_out_of_range';
   return null;
 }
 
-// A member may delete one of their own ended sessions, but never one that produced a ScoreRecord:
-// that score is history, so an admin revokes it instead and the session stays.
+// A member may delete any of their own ended sessions. The score it earned stays.
 export function canDeleteSession(session) {
-  return Boolean(session && session.status !== 'active' && !session.hasScore);
+  return Boolean(session && session.status !== 'active');
 }

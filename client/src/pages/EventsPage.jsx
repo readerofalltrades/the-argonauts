@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Tabs } from 'radix-ui';
 import { useAuth } from '@/auth/authContext';
+import EventProgress from '@/components/EventProgress';
 import SignedInNav from '@/components/SignedInNav';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -52,7 +53,7 @@ function EventCard({ event }) {
           <time dateTime={event.startAt}>
             {scheduleFormat.format(new Date(event.startAt))}
           </time>
-          {' – '}
+          {event.eventType === 'personal' ? ' – due ' : ' – '}
           {event.endAt ? (
             <time dateTime={event.endAt}>
               {scheduleFormat.format(new Date(event.endAt))}
@@ -61,6 +62,14 @@ function EventCard({ event }) {
             'No scheduled end'
           )}
         </p>
+
+        {event.eventType === 'personal' && (
+          <EventProgress
+            goalMinutes={event.goalMinutes}
+            loggedSeconds={event.loggedSeconds}
+            sessionCount={event.sessionCount}
+          />
+        )}
 
         <Button asChild variant="outline" className="events-action">
           <Link to={`/events/${event.eventId}`}>View event</Link>
@@ -72,7 +81,7 @@ function EventCard({ event }) {
 
 export default function EventsPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState('general');
+  const [tab, setTab] = useState('personal');
   const [phase, setPhase] = useState('all');
   const [date, setDate] = useState('');
 
@@ -121,8 +130,8 @@ export default function EventsPage() {
 
         <Tabs.Root value={tab} onValueChange={setTab}>
           <Tabs.List className="events-tabs" aria-label="Event lists">
-            <Tabs.Trigger value="general">General Events</Tabs.Trigger>
             <Tabs.Trigger value="personal">My Events</Tabs.Trigger>
+            <Tabs.Trigger value="general">General Events</Tabs.Trigger>
           </Tabs.List>
 
           <Tabs.Content value={tab}>
@@ -173,7 +182,7 @@ export default function EventsPage() {
                   {phase !== 'all' || date
                     ? 'No events match these filters.'
                     : tab === 'personal'
-                      ? 'You haven’t created any personal events yet.'
+                      ? 'Nothing planned yet. Create an event for something you want to study for.'
                       : 'No general events to show.'}
                 </p>
               )
