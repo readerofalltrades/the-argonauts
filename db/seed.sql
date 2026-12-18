@@ -12,7 +12,6 @@ SELECT 'Season 1', UTC_TIMESTAMP(), 'active'
 WHERE NOT EXISTS (SELECT 1 FROM `Season` WHERE `status` = 'active');
 
 INSERT INTO `Config` (`config_key`, `config_value`, `description`) VALUES
-  ('scoring.k',                     '2.5',  'Exponent for partial completion: multiplier = ratio^k'),
   ('streak.min_minutes_per_day',    '15',   'Minutes of work that make a day count toward a streak'),
   ('streak.breakpoints',            '[{"days":3,"multiplier":1.1},{"days":7,"multiplier":1.25},{"days":14,"multiplier":1.5}]', 'Streak length -> score multiplier'),
   ('streak.overtime_saves_per_week','1',    'Missed days forgiven per week (Monday to Sunday, member''s time zone): 0 or 1'),
