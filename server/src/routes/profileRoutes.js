@@ -5,7 +5,6 @@ import {
   findDailyActivity,
   findRecentSessions,
   findStatisticsSummary,
-  findStatisticsHistory,
   findStatisticsBreakdowns,
 } from '../repositories/profileRepository.js';
 import { findTotalScore } from '../repositories/scoreRepository.js';
@@ -81,16 +80,14 @@ profileRoutes.get('/statistics', requireAuth, async (req, res) => {
   const userId = req.user.user_id;
   const today = todayFor(req.user);
 
-  const [summary, history, { byEventType, byWeekdayHour }] = await Promise.all([
+  const [summary, { byEventType, byWeekdayHour }] = await Promise.all([
     findStatisticsSummary(userId, days, today),
-    findStatisticsHistory(userId, days, today),
     findStatisticsBreakdowns(userId, days, today),
   ]);
 
   res.json({
     days,
     summary,
-    history,
     byEventType,
     byWeekdayHour,
   });

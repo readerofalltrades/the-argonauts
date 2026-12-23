@@ -49,12 +49,14 @@ export async function findStatisticsSummary(userId, days, today) {
     `SELECT
        COUNT(*) AS sessionCount,
        COALESCE(SUM(f.elapsed_seconds), 0) AS timeLoggedSeconds,
-       AVG(f.status = 'completed') AS completionRate
+       AVG(f.status = 'completed') AS completionRate,
+       COALESCE(SUM(f.points), 0) AS scoreEarned,
+       COALESCE(SUM(CASE WHEN f.local_date = CAST(? AS DATE) THEN f.points END), 0) AS scoreToday
      FROM v_session_facts AS f
      WHERE f.user_id = ?
        AND f.status IN ('completed', 'ended_early')
        AND f.local_date BETWEEN CAST(? AS DATE) - INTERVAL ? DAY AND CAST(? AS DATE)`,
-    [userId, today, days - 1, today],
+    [today, userId, today, days - 1, today],
   );
 
   const row = rows[0];
@@ -63,46 +65,9 @@ export async function findStatisticsSummary(userId, days, today) {
     sessionCount: Number(row.sessionCount),
     timeLoggedSeconds: Number(row.timeLoggedSeconds),
     completionRate: row.completionRate === null ? null : Number(row.completionRate),
+    scoreEarned: Number(row.scoreEarned), // points in the range, streak bonus included
+    scoreToday: Number(row.scoreToday), // points for sessions started today, member's time zone
   };
-}
-
-export async function findStatisticsHistory(userId, days, today) {
-  const [rows] = await pool.execute(
-    `WITH RECURSIVE date_range AS (
-       SELECT CAST(? AS DATE) - INTERVAL ? DAY AS local_date
-
-       UNION ALL
-
-       SELECT local_date + INTERVAL 1 DAY
-       FROM date_range
-       WHERE local_date < CAST(? AS DATE)
-     ),
-     daily_activity AS (
-       SELECT f.local_date,
-              SUM(f.exp_awarded) AS exp_earned
-       FROM v_session_facts AS f
-       WHERE f.user_id = ?
-         AND f.status IN ('completed', 'ended_early')
-         AND f.local_date BETWEEN
-           (SELECT MIN(local_date) FROM date_range)
-           AND (SELECT MAX(local_date) FROM date_range)
-       GROUP BY f.local_date
-     )
-     SELECT DATE_FORMAT(d.local_date, '%Y-%m-%d') AS localDate,
-            SUM(COALESCE(a.exp_earned, 0)) OVER (
-              ORDER BY d.local_date
-              ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-            ) AS cumulativeExp
-     FROM date_range AS d
-     LEFT JOIN daily_activity AS a ON a.local_date = d.local_date
-     ORDER BY d.local_date`,
-    [today, days - 1, today, userId],
-  );
-
-  return rows.map(({ localDate, cumulativeExp }) => ({
-    localDate,
-    cumulativeExp: Number(cumulativeExp),
-  }));
 }
 
 export async function findStatisticsBreakdowns(userId, days, today) {
