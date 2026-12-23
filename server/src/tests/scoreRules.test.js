@@ -1,7 +1,7 @@
 // Run with: node --test server/src/tests/
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_PAUSE_SECONDS, scoreRun } from '../services/scoreRules.js';
+import { MAX_PAUSE_SECONDS, scoreRun, streakMultiplier, withStreakBonus } from '../services/scoreRules.js';
 
 const startedAt = new Date('2026-12-16T10:00:00Z');
 // One ended rep: `worked` seconds of work plus `paused` seconds of pause.
@@ -40,4 +40,21 @@ test('coming back after a long pause and completing the run costs only that rep'
 test('thirds round down', () => {
   assert.deepEqual(scoreRun([rep(100, { repTotal: 1, status: 'ended_early' })]), [33]);
   assert.deepEqual(scoreRun([rep(100)]), [66]);
+});
+
+test('the streak multiplier adds 0.2 per streak day and stops at 2 after 5 days', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 30].map(streakMultiplier), [1, 1.2, 1.4, 1.6, 1.8, 2, 2, 2]);
+});
+
+test('the streak bonus multiplies points exactly, without floating-point drift', () => {
+  assert.equal(withStreakBonus(1500, 0), 1500);
+  assert.equal(withStreakBonus(1500, 1), 1800);
+  assert.equal(withStreakBonus(1500, 3), 2400);
+  assert.equal(withStreakBonus(45, 2), 63); // 45 * (1 + 0.2 * 2) is 62.99999999999999 in floating point
+  assert.equal(withStreakBonus(1500, 9), 3000);
+});
+
+test('the streak bonus rounds down and leaves 0 points at 0', () => {
+  assert.equal(withStreakBonus(33, 1), 39); // 39.6
+  assert.equal(withStreakBonus(0, 5), 0);
 });
