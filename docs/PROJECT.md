@@ -2,7 +2,7 @@
 
 Alpha 0.0 · 16 December 2026 · Migrations 001–010
 
-The Argonauts helps students plan study time, record focused work and build a daily habit. A student can set a three-hour goal for an exam, complete a 25-minute timer, and see **25 of 180 minutes** on the plan, **1,500 points** added to their score and a qualifying day on their streak. This example assumes a single completed round with no pauses and the default daily target.
+The Argonauts helps students plan study time, record focused work and build a daily habit. A student can set a three-hour goal for an exam, complete a 25-minute timer, and see **25 of 180 minutes** on the plan, **1,500 points** added to their score and a qualifying day on their streak. On a second day in a row the same round earns 1,800. This example assumes a single completed round with no pauses and the default daily target.
 
 [Setup](setup/SETUP-Shared-Steps.md) · [Rules and design](design/DESIGN-DECISIONS.md) · [Database and ER diagram](design/database/SCHEMA.md) · [API](API.md) · [Development history](DEVELOPMENT-LOG.md)
 
@@ -12,10 +12,10 @@ The Argonauts helps students plan study time, record focused work and build a da
 | --- | --- | --- |
 | Fatin Tazwar Kishan | Activity & Event Management | Members manage private study plans and join or leave general events. Admins create general events. Creators can edit, delete or archive as described below. |
 | Kishan | Personal Calendar | Private items, live links to scheduled joined events, Month, Week and Day views, and in-app reminders. |
-| Kishan | Personal Statistics | Session count, time, completion rate, activity breakdowns and a cumulative EXP chart. New sessions award zero EXP. |
+| Kishan | Personal Statistics | Session count, time, completion rate, score earned in the range, score today and activity breakdowns. |
 | Sudip Saha | Session Logging | Just focus and per-plan timers with breaks, repeated rounds, pause, resume, early finish and automatic completion. |
-| Sudip | Streaks | Daily work target, current and longest streaks, a local countdown and one automatic weekly save by default. |
-| Sudip | Scoring & EXP | Run scoring and persistent points are implemented. EXP conversion, levels and admin score corrections remain open. |
+| Sudip | Streaks | Daily work target, current and longest streaks, a local countdown, one automatic weekly save by default and a score bonus of ×0.2 per streak day before today, up to ×2. |
+| Sudip | Scoring & EXP | Run scoring, the streak bonus and persistent points are implemented. EXP and levels are left out of the lab version. Admin score corrections remain open. |
 | Nabil Ahmed Khan | Activity Journal | Ended rounds with event and timer names, date, duration, status filters and incremental loading. |
 | Nabil | Global Seasonal Leaderboard | Current, all-time and archived ranks, a friends filter and an admin season rollover transaction. |
 | Nabil | Friends | Email requests, acceptance, decline, cancellation, reciprocal acceptance and removal. |
@@ -44,7 +44,7 @@ The [development log](DEVELOPMENT-LOG.md) preserves earlier proposals and tests.
 
 ## Remaining work
 
-- **Progression.** Agree on score-to-EXP conversion and the role of levels. New awards set `exp_awarded` to zero. The existing EXP chart therefore stays flat for new work. Decide whether streaks or event completion should affect points.
+- **Progression.** EXP and levels are left out of the lab version. New awards set `exp_awarded` to zero, and Statistics shows score instead. Decide later whether to add EXP and levels on top of the score.
 - **Event policy.** Confirm whether personal plans should keep contributing to global rank. Decide how joined general events should start timers and use their displayed tiers, rules and bonuses. Their base points currently have no effect on the timer.
 - **Score administration.** Define how an administrator revokes a score, including the treatment of existing season snapshots and records whose sessions were deleted. No correction endpoint exists.
 - **Verification.** Rehearse a populated season rollover, check a real local midnight and repeat the two-account demo. Check open runs across a season boundary. No final submission or Alpha sign-off is recorded.
@@ -165,8 +165,6 @@ client/                       React web application and its development setup
       ProfileStatistics.jsx   Loads and displays statistics for the selected date range
       ProfileStatisticsBreakdowns.jsx
                               Shows focus, personal and general activity and hourly patterns
-      ProfileStatisticsCharts.jsx
-                              Charts cumulative EXP in the selected range
       ProfileStreak.jsx       Shows daily progress, time left and weekly save state
       SignInCoastline.jsx      Renders the coastline artwork behind sign-in
       TimerCard.jsx           Shows countdown, rep, pause, resume and break controls
