@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   DEFAULT_PRESET,
   MAX_REPS,
+  breakEndFor,
   canContinueRun,
   computeSessionEnd,
   isPastPlannedEnd,
@@ -36,17 +37,42 @@ test('reps must be a whole number from 1 to the maximum', () => {
   }
 });
 
-test('a completed round goes to its break, then waits for the next round', () => {
-  assert.equal(runStateOf(round(), minutesLater(4)), 'break');
-  assert.equal(runStateOf(round(), minutesLater(5)), 'waiting');
+test('a finished round waits for the member: no break starts by itself', () => {
+  assert.equal(runStateOf(round(), minutesLater(1)), 'waiting');
+  assert.equal(runStateOf(round(), minutesLater(600)), 'waiting');
   assert.equal(runStateOf(round({ breakMinutes: 0 }), endedAt), 'waiting');
 });
 
-test('the last round still has its break, then nothing is left', () => {
+test('a started break runs until its end, then the next round waits', () => {
+  const onBreak = round({ breakEndsAt: minutesLater(6) });
+  assert.equal(runStateOf(onBreak, minutesLater(5)), 'break');
+  assert.equal(runStateOf(onBreak, minutesLater(6)), 'waiting');
+});
+
+test('there is no break after the final round', () => {
   const last = round({ repNumber: 3 });
-  assert.equal(runStateOf(last, minutesLater(1)), 'break');
-  assert.equal(runStateOf(last, minutesLater(5)), 'none');
+  assert.equal(runStateOf(last, endedAt), 'none');
+  assert.equal(runStateOf({ ...last, breakEndsAt: minutesLater(5) }, minutesLater(1)), 'none');
   assert.equal(canContinueRun(last, '1', minutesLater(1)), false);
+});
+
+test('starting a break sets its end; repeating it keeps that end', () => {
+  const started = breakEndFor(round(), minutesLater(2), { skip: false });
+  assert.deepEqual(started, { breakEndsAt: minutesLater(7) });
+  assert.deepEqual(breakEndFor(round({ breakEndsAt: minutesLater(7) }), minutesLater(3), { skip: false }), started);
+});
+
+test('skipping ends the break now, before or during it, and repeating keeps it', () => {
+  assert.deepEqual(breakEndFor(round(), minutesLater(2), { skip: true }), { breakEndsAt: minutesLater(2) });
+  assert.deepEqual(breakEndFor(round({ breakEndsAt: minutesLater(7) }), minutesLater(3), { skip: true }), { breakEndsAt: minutesLater(3) });
+  assert.deepEqual(breakEndFor(round({ breakEndsAt: minutesLater(3) }), minutesLater(4), { skip: true }), { breakEndsAt: minutesLater(3) });
+});
+
+test('no break to start without a break length, after the final round, or after ending early', () => {
+  const error = { error: 'break_not_available' };
+  assert.deepEqual(breakEndFor(round({ breakMinutes: 0 }), endedAt, { skip: false }), error);
+  assert.deepEqual(breakEndFor(round({ repNumber: 3 }), endedAt, { skip: false }), error);
+  assert.deepEqual(breakEndFor(round({ status: 'ended_early' }), endedAt, { skip: true }), error);
 });
 
 test('ending early, stopping, or deleting the timer ends the run', () => {
