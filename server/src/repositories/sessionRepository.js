@@ -20,6 +20,7 @@ const SESSION_COLUMNS = `
   s.paused_at        AS pausedAt,
   s.paused_seconds   AS pausedSeconds,
   s.ended_at         AS endedAt,
+  s.break_ends_at    AS breakEndsAt,
   s.run_ended_at     AS runEndedAt,
   s.planned_seconds  AS plannedSeconds,
   s.completion_ratio AS completionRatio`;
@@ -102,6 +103,15 @@ export async function markSessionEnded(conn, sessionId, { endedAt, status, compl
     [status, endedAt, completionRatio, pausedSeconds, sessionId],
   );
   return result.affectedRows > 0;
+}
+
+// Starts, skips or ends the break after an ended round (see runStateOf).
+export async function setBreakEnd(conn, sessionId, breakEndsAt) {
+  await conn.query(
+    `UPDATE \`Session\` SET break_ends_at = ?
+     WHERE session_id = CAST(? AS UNSIGNED) AND status = 'completed'`,
+    [breakEndsAt, sessionId],
+  );
 }
 
 // Keeps the first end time if the run was already ended.

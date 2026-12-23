@@ -165,6 +165,7 @@
 }
 
 .timer-dial-idle .timer-ring-progress,
+.timer-dial-workDone .timer-ring-progress,
 .timer-dial-waiting .timer-ring-progress {
   opacity: 0;
 }
@@ -191,6 +192,7 @@
 }
 
 .timer-dial-idle .timer-phase,
+.timer-dial-workDone .timer-phase,
 .timer-dial-waiting .timer-phase {
   color: color-mix(in srgb, var(--timer-text) 70%, transparent);
 }

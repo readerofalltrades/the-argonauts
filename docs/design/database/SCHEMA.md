@@ -2,7 +2,7 @@
 
 [Project](../../PROJECT.md) · [Application rules](../DESIGN-DECISIONS.md) · [Migration instructions](../../setup/SETUP-Shared-Steps.md)
 
-MySQL 8.4 · 16 December 2026 · Through `010_streaks.sql`
+MySQL 8.4 · 23 December 2026 · Through `011_manual_breaks.sql`
 
 A study plan is a personal `Event`. A timer is a `TimerPreset`. A work round is a `Session`. Several rounds can share a run ID. A login lives in `http_sessions`. The distinction matters when counting activity and when deleting a session.
 
@@ -52,7 +52,7 @@ The first column lists each table and its primary key. A question mark marks a n
 | EventParticipant · `participant_id` | Event, User, participation status, join time | Unique event and user pair. The creator is the only participant in a personal plan. |
 | CalendarEntry · `calendar_entry_id` | User, Event?, title, description, start, end, reminder offset | An unlinked entry owns its schedule. A linked entry reads it from the event. Unique per member and linked event. |
 | TimerPreset · `preset_id` | User, Event?, name, work minutes, break minutes, reps | Null event means Just focus. The service enforces up to three presets per member per scope. |
-| Session · `session_id` | User, Event, TimerPreset?, `run_id`, `rep_number`, `rep_total`, `run_ended_at`, status, start, end, paused time, paused seconds, planned seconds, completion ratio, tag, active flag | One active round per member. New runs share their first session ID as a grouping value. It is not a foreign key. |
+| Session · `session_id` | User, Event, TimerPreset?, `run_id`, `rep_number`, `rep_total`, `run_ended_at`, status, start, end, break end, paused time, paused seconds, planned seconds, completion ratio, tag, active flag | One active round per member. New runs share their first session ID as a grouping value. It is not a foreign key. |
 | ScoreRecord · `score_record_id` | User, Session?, Season, points, EXP, completion ratio, eligibility, award time, revocation time, User? via `revoked_by`, reason | Unique non-null session. A score can survive the round that earned it. |
 | Streak · `streak_id` | Unique User, current and longest counts, last qualifying date, `overtime_save_date` | The save stores the day missed. Longest count cannot be below current count. |
 | Season · `season_id` | Name, start, end, status, active flag | A generated unique flag permits at most one active season. The seed creates one if needed. |
@@ -75,6 +75,7 @@ The first column lists each table and its primary key. A question mark marks a n
 | `008_event_timers.sql` | Adds a nullable event reference to presets. Older timers stay under Just focus. |
 | `009_session_scores.sql` | Adds run and pause fields. Existing sessions have no run ID and receive no backfill. The score’s session reference becomes nullable with `ON DELETE SET NULL`. |
 | `010_streaks.sql` | Adds User time zone, changes the save timestamp to a missed date, replaces the ratio setting with a minutes target and rebuilds session facts. |
+| `011_manual_breaks.sql` | Adds the nullable `break_ends_at` to the round a break follows. Null means the break was not started. A check keeps it at or after the round's end. |
 
 ## Views and checks
 
