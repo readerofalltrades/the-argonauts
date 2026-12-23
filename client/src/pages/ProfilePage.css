@@ -322,59 +322,6 @@
   min-width: 0;
 }
 
-.profile-statistics-chart {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.profile-statistics-chart line {
-  stroke: var(--profile-muted);
-  stroke-opacity: 0.5;
-}
-
-.profile-statistics-chart polyline {
-  fill: none;
-  stroke: var(--profile-activity);
-  stroke-width: 2.5;
-  stroke-linejoin: round;
-}
-
-.profile-statistics-chart-empty {
-  display: grid;
-  min-height: 8rem;
-  place-items: center;
-  text-align: center;
-}
-
-.profile-statistics-chart-dates {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.25rem 0.75rem;
-  color: var(--profile-muted);
-  font-size: 0.75rem;
-}
-
-.profile-statistics-chart-values {
-  font-size: 0.875rem;
-}
-
-.profile-statistics-chart-values summary {
-  cursor: pointer;
-}
-
-.profile-statistics-chart-values table {
-  width: 100%;
-  margin-top: 0.5rem;
-  text-align: left;
-}
-
-.profile-statistics-chart-values th:last-child,
-.profile-statistics-chart-values td:last-child {
-  text-align: right;
-}
-
 .profile-breakdown-list {
   display: grid;
   gap: 0.875rem;
