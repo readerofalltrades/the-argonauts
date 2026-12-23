@@ -5,7 +5,7 @@ import { findOngoingPlans } from '../repositories/eventRepository.js';
 import * as scoreRepository from '../repositories/scoreRepository.js';
 import * as sessionRepository from '../repositories/sessionRepository.js';
 import * as presetRepository from '../repositories/timerPresetRepository.js';
-import { scoreRun } from './scoreRules.js';
+import { scoreRun, withStreakBonus } from './scoreRules.js';
 import {
   DEFAULT_PRESET,
   FALLBACK_MAX_WORK_MINUTES,
@@ -23,7 +23,7 @@ import {
   totalPausedSeconds,
   validatePreset,
 } from './sessionRules.js';
-import { recordWork } from './streakService.js';
+import { recordWork, streakBonusDays } from './streakService.js';
 
 // Expected failures; the controller turns these into HTTP responses.
 export class SessionError extends Error {
@@ -76,7 +76,8 @@ async function scoreFinishedRun(conn, userId, runId) {
   const seasonId = await scoreRepository.findScoringSeason(conn);
   if (!seasonId) throw new SessionError(503, 'season_not_configured');
 
-  const points = scoreRun(reps);
+  const streakDays = await streakBonusDays(conn, userId);
+  const points = scoreRun(reps).map((base) => withStreakBonus(base, streakDays));
   for (const [i, { sessionId, completionRatio }] of reps.entries()) {
     await scoreRepository.insertScore(conn, { userId, sessionId, seasonId, points: points[i], completionRatio });
   }

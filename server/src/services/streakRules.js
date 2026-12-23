@@ -93,3 +93,9 @@ export function streakOn(streak, today, savesPerWeek) {
   const alive = saveInUse || Boolean(lastDate && daysBetween(lastDate, today) === 1);
   return { currentDays: alive ? streak.currentDays : 0, longestDays, doneToday: false, saveInUse };
 }
+
+// Streak days earned before today, which set the score bonus: the first day of a streak earns no
+// bonus, and today's work raises tomorrow's bonus, not its own. Takes the result of streakOn.
+export function bonusDays({ currentDays, doneToday }) {
+  return doneToday ? currentDays - 1 : currentDays;
+}

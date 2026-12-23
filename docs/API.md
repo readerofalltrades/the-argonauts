@@ -23,8 +23,8 @@ All routes below require sign-in. Private resources use the signed-in member’s
 | GET | `/profile/journal` | `status` accepts `all`, `completed` or `ended_early`. `limit` defaults to 10 and ranges from 1 to 200. Returns the newest matching sessions and `hasMore`. |
 | GET | `/profile/heatmap` | Local dates with activity over the last 365 days. |
 | GET | `/profile/score` | Total unrevoked points, including retained scores after deletion. |
-| GET | `/profile/streak` | Current and longest counts, daily target state, minutes remaining, countdown and save state. |
-| GET | `/profile/statistics` | `days=30` by default or `days=90`. Returns summary, cumulative EXP history and two breakdowns. |
+| GET | `/profile/streak` | Current and longest counts, daily target state, minutes remaining, countdown, save state and the score `multiplier` that today's work earns. |
+| GET | `/profile/statistics` | `days=30` by default or `days=90`. Returns a summary (sessions, time, completion rate, `scoreEarned` in the range and `scoreToday`) and two breakdowns. |
 
 The score and streak handlers check for expired timers before reading. When verifying an offline finish, refresh the Journal and Statistics after settlement.
 

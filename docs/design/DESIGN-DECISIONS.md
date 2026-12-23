@@ -64,7 +64,7 @@ The optional reminder offset ranges from 0 to 10,080 minutes. A signed-in browse
 
 ### Personal Statistics
 
-The selected 30 or 90 days include today in the member’s time zone. Each ended round contributes one session. The summary reports count, logged time and completion rate. The breakdowns group work by Just focus, personal and general events, and by weekday and hour. The cumulative EXP series starts at the beginning of the selected range. It stays flat for new awards while EXP conversion is pending.
+The selected 30 or 90 days include today in the member’s time zone. Each ended round contributes one session. The summary reports count, logged time, completion rate, the score earned in the range and the score earned today. Both scores include the streak bonus and count a session on the local day it started. A run's points appear when the run is scored, so a repeated run adds them after its last round. Scores whose session was deleted stay in the Profile total but leave these two figures. The breakdowns group work by Just focus, personal and general events, and by weekday and hour.
 
 The heatmap counts ended rounds over 365 days. A day can show activity without reaching the streak minimum. A long pause can disqualify a round from scoring and streaks while the recorded work still contributes to plan progress and Statistics.
 
@@ -89,6 +89,8 @@ The backend scores the whole run together. Each round’s work equals elapsed se
 
 For three planned 60-second rounds, completing two and stopping earns 40 + 40 = 80 points. Ending the third after 30 seconds instead earns another 10. Completing all three earns 180. Exactly 20 minutes of pause still qualifies. Only the round above the limit loses its points.
 
+The streak then multiplies every round's points by 1 + 0.2 for each streak day before today, rounded down: ×1 on the first day, ×1.2 on the second, up to ×2 from the sixth. Today's work raises tomorrow's bonus, not its own, so every run on the same day earns the same multiplier. A missed day covered by the weekly save keeps the bonus without raising it. The streak is read when the run is scored. A run settled later, such as a timer that expired while the app was closed, uses the streak at that moment. The multiplier is computed in tenths with whole numbers, because 45 × 1.4 is 62.99999999999999 in floating point. Scores awarded before the bonus are not recalculated.
+
 Deleting an ended run removes all its rounds and any associated logged time. The service settles an unscored run first. Its scores retain their user and season, and MySQL clears their session references. Earned points and stored streaks survive. A pre-009 session with no run ID receives no retroactive score.
 
 ### Streaks
@@ -105,4 +107,4 @@ The active season and all-time boards aggregate eligible, unrevoked scores. Curr
 
 ### Decisions still open
 
-Earlier drafts proposed general-only rankings, a completion curve, streak multipliers, one EXP per point and a square-root level formula. None defines the current award. The service grants zero EXP, uses fixed fractions and leaves streaks independent of points. The team still needs to agree on eligibility, bonuses, progression and score correction. See the [open items](../PROJECT.md#remaining-work).
+Earlier drafts proposed general-only rankings, a completion curve, streak breakpoints, one EXP per point and a square-root level formula. The current award uses fixed fractions and a linear streak bonus instead, and grants zero EXP. The `streak.breakpoints` row in `Config` is not read. The team still needs to agree on eligibility, progression and score correction. See the [open items](../PROJECT.md#remaining-work).

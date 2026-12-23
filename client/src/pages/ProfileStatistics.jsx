@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { Card, CardContent } from '@/components/ui/card';
-import ProfileStatisticsCharts from './ProfileStatisticsCharts.jsx';
 import ProfileStatisticsBreakdowns from './ProfileStatisticsBreakdowns.jsx';
 
 const numberFormat = new Intl.NumberFormat();
@@ -74,6 +73,8 @@ export default function ProfileStatistics({ userId }) {
                 ? '—'
                 : percentFormat.format(summary.completionRate),
             ],
+            ['Score earned', numberFormat.format(summary.scoreEarned)],
+            ['Score today', numberFormat.format(summary.scoreToday)],
           ].map(([label, value]) => (
             <Card key={label} className="profile-statistics-metric">
               <CardContent className="profile-statistics-metric-content">
@@ -83,10 +84,6 @@ export default function ProfileStatistics({ userId }) {
             </Card>
           ))}
         </div>
-      )}
-
-      {!isError && data?.history?.length > 0 && (
-        <ProfileStatisticsCharts history={data.history} />
       )}
 
       {!isError && data?.byEventType && data?.byWeekdayHour && (
