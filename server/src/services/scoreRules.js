@@ -2,6 +2,25 @@
 
 export const MAX_PAUSE_SECONDS = 20 * 60;
 
+// Streak bonus: each streak day before today adds 0.2 to the multiplier, up to 2x at 5 days.
+// Kept in tenths so the maths stays in whole numbers (1 + 0.2 * 3 is 1.6000000000000001 in JS).
+const STREAK_STEP_TENTHS = 2;
+const MAX_MULTIPLIER_TENTHS = 20;
+
+function multiplierTenths(streakDays) {
+  return Math.min(10 + STREAK_STEP_TENTHS * Math.max(0, streakDays), MAX_MULTIPLIER_TENTHS);
+}
+
+// 0 days -> 1, 1 day -> 1.2, ... 5 days or more -> 2.
+export function streakMultiplier(streakDays) {
+  return multiplierTenths(streakDays) / 10;
+}
+
+// Points after the streak bonus, rounded down like the thirds in scoreRun.
+export function withStreakBonus(points, streakDays) {
+  return Math.floor((points * multiplierTenths(streakDays)) / 10);
+}
+
 // Seconds of work in one ended rep. Breaks are between reps, and pauses are taken off here.
 export function workedSecondsOf({ startedAt, endedAt, pausedSeconds }) {
   return Math.max(0, (endedAt.getTime() - startedAt.getTime()) / 1000 - pausedSeconds);

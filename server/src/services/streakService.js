@@ -1,7 +1,10 @@
 import { getConfigValue } from '../repositories/configRepository.js';
 import * as streakRepository from '../repositories/streakRepository.js';
 import { findById } from '../repositories/userRepository.js';
-import { NO_STREAK, advanceStreak, countedSeconds, localDateOf, secondsLeftInDay, streakOn } from './streakRules.js';
+import { streakMultiplier } from './scoreRules.js';
+import {
+  NO_STREAK, advanceStreak, bonusDays, countedSeconds, localDateOf, secondsLeftInDay, streakOn,
+} from './streakRules.js';
 
 async function getSettings(conn) {
   return {
@@ -25,6 +28,15 @@ export async function recordWork(conn, userId, startedAt) {
   if (next !== streak) await streakRepository.saveStreak(conn, userId, next);
 }
 
+// Streak days before today that are still alive, for the score bonus. Call inside the scoring
+// transaction, so it sees the streak recordWork just saved.
+export async function streakBonusDays(conn, userId) {
+  const { time_zone: timeZone } = await findById(userId, conn);
+  const { savesPerWeek } = await getSettings(conn);
+  const streak = (await streakRepository.findStreak(userId, conn)) ?? NO_STREAK;
+  return bonusDays(streakOn(streak, localDateOf(new Date(), timeZone), savesPerWeek));
+}
+
 export async function getStreak({ user_id: userId, time_zone: timeZone }) {
   const now = new Date();
   const today = localDateOf(now, timeZone);
@@ -32,9 +44,11 @@ export async function getStreak({ user_id: userId, time_zone: timeZone }) {
   const streak = (await streakRepository.findStreak(userId)) ?? NO_STREAK;
   const reps = await streakRepository.findWorkAround(userId, today);
   const missingSeconds = minSeconds - countedSeconds(reps, today, timeZone);
+  const state = streakOn(streak, today, savesPerWeek);
 
   return {
-    ...streakOn(streak, today, savesPerWeek),
+    ...state,
+    multiplier: streakMultiplier(bonusDays(state)), // what today's work earns
     minutesToWork: Math.max(1, Math.ceil(missingSeconds / 60)), // only shown while the day isn't done
     secondsLeftToday: secondsLeftInDay(now, timeZone),
   };

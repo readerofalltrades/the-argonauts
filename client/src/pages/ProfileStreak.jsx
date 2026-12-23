@@ -39,7 +39,7 @@ export default function ProfileStreak({ userId }) {
     );
   }
 
-  const { currentDays, longestDays, saveInUse } = data.streak;
+  const { currentDays, longestDays, saveInUse, multiplier } = data.streak;
 
   return (
     <div className="profile-streak">
@@ -47,6 +47,7 @@ export default function ProfileStreak({ userId }) {
         {currentDays} {currentDays === 1 ? 'day' : 'days'}
       </strong>
       <p>{nextStep(data.streak)}</p>
+      {multiplier > 1 && <p>Score bonus: ×{multiplier}</p>}
       {saveInUse && <p>You missed yesterday. This week’s free pass is covering it.</p>}
       <p>Longest streak: {longestDays} {longestDays === 1 ? 'day' : 'days'}</p>
     </div>

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  NO_STREAK, advanceStreak, countedSeconds, isValidTimeZone, localDateOf, secondsLeftInDay, streakOn,
+  NO_STREAK, advanceStreak, bonusDays, countedSeconds, isValidTimeZone, localDateOf, secondsLeftInDay, streakOn,
 } from '../services/streakRules.js';
 
 const work = (...dates) => dates.reduce((streak, date) => advanceStreak(streak, date, 1), NO_STREAK);
@@ -84,4 +84,15 @@ test('a day adds up its sessions, without reps paused for more than 20 minutes',
 test('time zone names are checked', () => {
   assert.equal(isValidTimeZone('Asia/Dhaka'), true);
   assert.equal(isValidTimeZone('Mars/Base'), false);
+});
+
+test('the score bonus counts streak days before today, so the first day earns none', () => {
+  const bonusOn = (streak, today) => bonusDays(streakOn(streak, today, 1));
+  assert.equal(bonusOn(NO_STREAK, MON), 0); // no streak yet
+  assert.equal(bonusOn(work(MON), MON), 0); // day 1, already worked: x1
+  assert.equal(bonusOn(work(MON), TUE), 1); // day 2, before working: x1.2
+  assert.equal(bonusOn(work(MON, TUE), TUE), 1); // day 2, after working: still x1.2
+  assert.equal(bonusOn(work(MON, TUE, WED, THU, FRI, SAT), SAT), 5); // day 6: x2
+  assert.equal(bonusOn(work(MON, TUE), FRI), 0); // two days missed: the streak is gone
+  assert.equal(bonusOn(work(MON, TUE, THU), THU), 2); // the save keeps the bonus without adding a day
 });
