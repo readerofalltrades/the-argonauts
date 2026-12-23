@@ -127,6 +127,22 @@ export async function resumeSession(req, res) {
   });
 }
 
+export async function startBreak(req, res) {
+  if (!isValidId(req.params.sessionId)) return badId(res, 'session_id');
+  await respond(res, async () => {
+    const session = await sessionService.startBreak(req.user.user_id, req.params.sessionId);
+    res.json({ session: toClientSession(session), serverNow: new Date() });
+  });
+}
+
+export async function skipBreak(req, res) {
+  if (!isValidId(req.params.sessionId)) return badId(res, 'session_id');
+  await respond(res, async () => {
+    const session = await sessionService.skipBreak(req.user.user_id, req.params.sessionId);
+    res.json({ session: toClientSession(session), serverNow: new Date() });
+  });
+}
+
 export async function stopRun(req, res) {
   if (!isValidId(req.params.sessionId)) return badId(res, 'session_id');
   await respond(res, async () => {

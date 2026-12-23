@@ -13,6 +13,7 @@ import {
   MAX_PRESETS,
   MAX_REPS,
   MIN_WORK_MINUTES,
+  breakEndFor,
   canContinueRun,
   canDeleteSession,
   computeSessionEnd,
@@ -354,6 +355,29 @@ async function changePause(userId, sessionId, paused) {
 
 export const pauseSession = (userId, sessionId) => changePause(userId, sessionId, true);
 export const resumeSession = (userId, sessionId) => changePause(userId, sessionId, false);
+
+// Starts or skips the break after the member's latest round. Nothing starts by itself: after the
+// break (or a skip) the next round waits for the member. Only the latest round has a break.
+async function changeBreak(userId, sessionId, skip) {
+  return withTransaction(async (conn) => {
+    await presetRepository.lockUserPresets(userId, conn);
+    const now = toWholeSecond(Date.now());
+    const session = await sessionRepository.findUserSession(userId, sessionId, conn, { forUpdate: true });
+    if (!session) throw new SessionError(404, 'session_not_found');
+    // A stale tab may name an earlier round; only the latest ended one has a break.
+    const last = await sessionRepository.findLastEndedSession(userId, conn);
+    const active = await sessionRepository.findActiveSession(userId, conn);
+    if (active || last.sessionId !== session.sessionId) throw new SessionError(409, 'break_not_available');
+
+    const { error, breakEndsAt } = breakEndFor(session, now, { skip });
+    if (error) throw new SessionError(409, error);
+    await sessionRepository.setBreakEnd(conn, session.sessionId, breakEndsAt);
+    return { ...session, breakEndsAt };
+  });
+}
+
+export const startBreak = (userId, sessionId) => changeBreak(userId, sessionId, false);
+export const skipBreak = (userId, sessionId) => changeBreak(userId, sessionId, true);
 
 // Ends a run during or after a break: skips the break and drops any rounds left. The rounds
 // already done stay. Repeating the call changes nothing.

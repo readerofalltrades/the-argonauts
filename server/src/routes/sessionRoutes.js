@@ -8,6 +8,8 @@ import {
   getTimer,
   pauseSession,
   resumeSession,
+  skipBreak,
+  startBreak,
   startSession,
   stopRun,
   updatePreset,
@@ -26,5 +28,7 @@ sessionRoutes.post('/', requireAuth, startSession);
 sessionRoutes.post('/:sessionId/end', requireAuth, endSession);
 sessionRoutes.post('/:sessionId/pause', requireAuth, pauseSession);
 sessionRoutes.post('/:sessionId/resume', requireAuth, resumeSession);
+sessionRoutes.post('/:sessionId/break', requireAuth, startBreak); // nothing starts by itself
+sessionRoutes.post('/:sessionId/skip-break', requireAuth, skipBreak); // the next round still waits
 sessionRoutes.post('/:sessionId/stop', requireAuth, stopRun); // skip the break, drop rounds left
 sessionRoutes.delete('/:sessionId', requireAuth, deleteSession);

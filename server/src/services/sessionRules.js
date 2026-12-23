@@ -65,15 +65,28 @@ export function toClientSession(session) {
   };
 }
 
-// Where a run of rounds stands after its latest ended session.
-//   'break'   the break after that round is still going; no other timer may start
-//   'waiting' the break is over and another round is left, ready to start
+// Where a run of rounds stands after its latest ended session. Nothing starts by itself: the member
+// starts the break (setting breakEndsAt) and every round.
+//   'break'   the member started the break and it is still going; no other timer may start
+//   'waiting' another round is left: the break was not started, is over, or was skipped
 //   'none'    nothing to continue: ended early, stopped, finished, or its timer was deleted
 export function runStateOf(last, now) {
   if (!last || last.status !== 'completed' || last.runEndedAt || !last.presetId) return 'none';
-  const breakEndMs = last.endedAt.getTime() + last.breakMinutes * 60 * 1000;
-  if (now.getTime() < breakEndMs) return 'break';
-  return last.repNumber < last.repTotal ? 'waiting' : 'none';
+  if (last.repNumber >= last.repTotal) return 'none'; // no break after the final round
+  if (last.breakEndsAt && now.getTime() < last.breakEndsAt.getTime()) return 'break';
+  return 'waiting';
+}
+
+// The break end that starting (or skipping) the break after `last` should store, or an error code.
+// Starting sets now + the break length. Skipping sets now, which also ends a running break.
+// Repeating either keeps what is stored, so two tabs can't move the break around.
+export function breakEndFor(last, now, { skip }) {
+  if (runStateOf(last, now) === 'none') return { error: 'break_not_available' };
+  const current = last.breakEndsAt;
+  if (skip) return { breakEndsAt: current && current <= now ? current : now };
+  if (!last.breakMinutes) return { error: 'break_not_available' };
+  if (current) return { breakEndsAt: current };
+  return { breakEndsAt: new Date(now.getTime() + last.breakMinutes * 60 * 1000) };
 }
 
 // Whether `presetId` may start the round after `last`. Skipping the break is allowed.

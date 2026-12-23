@@ -453,6 +453,10 @@ Commit `755e707` on `feature/streaks`, with migration `010_streaks.sql`.
 
 167. **Replaced the score chart with numbers.** Statistics now shows **Score earned** for the selected 30 or 90 days and **Score today** beside sessions, time and completion rate. Both come from two extra sums in the summary query, one of them conditional on today's local date. The cumulative chart, its history query and its styles were removed. Both figures matched sums taken straight from `ScoreRecord`. _A single total is easier to read than a line, and today's figure shows the streak bonus at work._
 
+## Phase 38 · Manual breaks
+
+168. **Stopped breaks and rounds from starting by themselves.** On `small-fixes`, migration 011 adds `Session.break_ends_at` to the round a break follows. `NULL` means the break was not started, a future time means it is running, and a past time means it is over or skipped. `runStateOf()` measures the break from that column, and the final round no longer has a break. `POST /sessions/:id/break` and `/skip-break` set it through `breakEndFor()`, which keeps a stored end when repeated. The Sessions page shows **Work done** with Start break, Skip break and Stop here, and the two-minute auto-start of the next round was removed. Six run-state tests replace the two auto-break tests, for 37 server tests. The repository, rules and check constraint were also run against MySQL in a rolled-back transaction. _The member decides when to rest and when to work again, and the server stays the timer's authority._
+
 ## Status on 16 December
 
 Sudip records the PR #9 merge at `a97cdf4`. The reviewed source includes migrations 001–010, the 29 rule tests, Friends, Leaderboard, study plans, repeated sessions, pauses, scoring and streaks. It still contains the unused `HomePage.jsx`, the seed value for `scoring.k` and the earlier general-event comment in the leaderboard repository. Entry 165 does not establish a merge of those changes.

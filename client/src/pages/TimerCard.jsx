@@ -10,7 +10,7 @@ import TimerPresetForm from './TimerPresetForm.jsx';
 const RING_RADIUS = 88;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
-const phaseLabels = { focus: 'Focus', break: 'Break', waiting: 'Ready', idle: 'Ready' };
+const phaseLabels = { focus: 'Focus', workDone: 'Work done', break: 'Break', waiting: 'Ready', idle: 'Ready' };
 
 const startErrors = {
   session_already_active: 'A session is already running.',
@@ -38,11 +38,14 @@ export default function TimerCard({
   ending,
   stopping,
   pausing,
+  changingBreak,
   onStart,
   onPause,
   onResume,
   onEnd,
   onNextRep,
+  onStartBreak,
+  onSkipBreak,
   onStopRun,
 }) {
   const queryClient = useQueryClient();
@@ -56,9 +59,11 @@ export default function TimerCard({
   });
 
   const idle = phase.name === 'idle';
+  const workDone = phase.name === 'workDone';
   const onBreak = phase.name === 'break';
   const waiting = phase.name === 'waiting';
-  const repsLeft = onBreak && phase.rep < phase.repTotal;
+  const betweenReps = workDone || onBreak; // the next rep waits for the member either way
+  const breakBusy = changingBreak || starting || stopping;
   const locked = busy || phase.name === 'focus' || onBreak; // edit and close only while nothing runs here or elsewhere
   // While running, the work time is the session's own planned length.
   const workMinutes = session ? session.plannedSeconds / 60 : preset.workMinutes;
@@ -149,7 +154,7 @@ export default function TimerCard({
                 {phase.repTotal > 1 && (
                   <span className="timer-muted">
                     Rep {phase.rep} of {phase.repTotal}
-                    {onBreak && ' done'}
+                    {betweenReps && ' done'}
                   </span>
                 )}
               </div>
@@ -221,20 +226,20 @@ export default function TimerCard({
                   </>
                 ))}
 
-              {onBreak && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={starting || stopping}
-                  onClick={repsLeft ? onNextRep : onStopRun}
-                >
-                  Skip break
+              {workDone && (
+                <Button type="button" className="timer-primary" disabled={breakBusy} onClick={onStartBreak}>
+                  Start break
                 </Button>
               )}
-              {repsLeft && (
-                <Button type="button" variant="ghost" disabled={starting || stopping} onClick={onStopRun}>
-                  Stop here
-                </Button>
+              {betweenReps && (
+                <>
+                  <Button type="button" variant="outline" disabled={breakBusy} onClick={onSkipBreak}>
+                    Skip break
+                  </Button>
+                  <Button type="button" variant="ghost" disabled={breakBusy} onClick={onStopRun}>
+                    Stop here
+                  </Button>
+                </>
               )}
             </div>
 

@@ -13,7 +13,7 @@ The Argonauts helps students plan study time, record focused work and build a da
 | Fatin Tazwar Kishan | Activity & Event Management | Members manage private study plans and join or leave general events. Admins create general events. Creators can edit, delete or archive as described below. |
 | Kishan | Personal Calendar | Private items, live links to scheduled joined events, Month, Week and Day views, and in-app reminders. |
 | Kishan | Personal Statistics | Session count, time, completion rate, score earned in the range, score today and activity breakdowns. |
-| Sudip Saha | Session Logging | Just focus and per-plan timers with breaks, repeated rounds, pause, resume, early finish and automatic completion. |
+| Sudip Saha | Session Logging | Just focus and per-plan timers with breaks and repeated rounds that the member starts or skips, pause, resume, early finish and automatic completion. |
 | Sudip | Streaks | Daily work target, current and longest streaks, a local countdown, one automatic weekly save by default and a score bonus of ×0.2 per streak day before today, up to ×2. |
 | Sudip | Scoring & EXP | Run scoring, the streak bonus and persistent points are implemented. EXP and levels are left out of the lab version. Admin score corrections remain open. |
 | Nabil Ahmed Khan | Activity Journal | Ended rounds with event and timer names, date, duration, status filters and incremental loading. |
@@ -96,6 +96,7 @@ db/                           Database schema, initial data, and setup tools
     008_event_timers.sql      Assigns presets to plans or Just focus
     009_session_scores.sql    Adds runs and pauses and preserves scores after session deletion
     010_streaks.sql           Adds time zones and the daily streak threshold
+    011_manual_breaks.sql     Stores when a break ends, so breaks start only on request
 ```
 
 ### Web client

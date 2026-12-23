@@ -11,9 +11,6 @@ import TimerPresetForm from './TimerPresetForm.jsx';
 import './TimerPage.css';
 
 const TICK_MS = 250;
-// The next rep starts by itself only right after the break. Later than this (the computer was
-// asleep), it waits for the member, so nobody is credited for work while they are away.
-const AUTO_START_WINDOW_MS = 2 * 60 * 1000;
 const JUST_FOCUS = 'focus';
 const phaseLabels = { focus: 'Focus', break: 'Break' };
 
@@ -134,8 +131,6 @@ export default function TimerPage() {
   // null = let the server pick: the running timer's event, or the one last worked on.
   const [chosenEvent, setChosenEvent] = useState(() => searchParams.get('event'));
   const autoEndedRef = useRef(null);
-  const liveRunRef = useRef(null); // the session this open page has watched running or on break
-  const autoStartedRef = useRef(null);
 
   const { data, isPending, isError, isPlaceholderData, refetch } = useQuery({
     queryKey: ['timer', chosenEvent],
@@ -176,6 +171,13 @@ export default function TimerPage() {
     onError: refresh,
   });
 
+  // Starts or skips the break after the latest rep. The next rep never starts by itself.
+  const changeBreak = useMutation({
+    mutationFn: ({ sessionId, action }) => api.post(`/sessions/${sessionId}/${action}`),
+    onSuccess: refresh,
+    onError: refresh,
+  });
+
   const pause = useMutation({
     mutationFn: ({ sessionId, action }) => api.post(`/sessions/${sessionId}/${action}`),
     onSuccess: refresh,
@@ -188,7 +190,6 @@ export default function TimerPage() {
     phase: getCardPhase(data, preset, serverNowMs),
   }));
   const running = cards.find((c) => c.phase.name === 'focus' || c.phase.name === 'break');
-  const waiting = cards.find((c) => c.phase.name === 'waiting');
   const active = data?.activeSession ?? null;
 
   // When the countdown reaches zero, end the session once. The server caps the end at the planned
@@ -205,21 +206,6 @@ export default function TimerPage() {
   }, [timeIsUp, activeId, endSession]);
 
   const lastId = data?.lastSession?.sessionId;
-  const liveId = running ? (activeId ?? lastId) : null;
-  useEffect(() => {
-    if (liveId) liveRunRef.current = liveId;
-  }, [liveId]);
-
-  // When the break runs out, start the next rep once.
-  const nextPresetId =
-    waiting && waiting.phase.waitedMs <= AUTO_START_WINDOW_MS ? waiting.preset.presetId : null;
-  const startSession = start.mutate;
-  useEffect(() => {
-    if (nextPresetId && liveRunRef.current === lastId && autoStartedRef.current !== lastId) {
-      autoStartedRef.current = lastId;
-      startSession({ presetId: nextPresetId, continueSessionId: lastId, auto: true });
-    }
-  }, [nextPresetId, lastId, startSession]);
 
   // Show the running countdown in the browser tab.
   const tabTitle = running
@@ -253,9 +239,7 @@ export default function TimerPage() {
     );
   }
 
-  // Another open tab may start the next rep first; that is not an error worth showing.
-  const startError =
-    start.isError && !start.variables.auto ? (start.error.body?.error ?? 'unknown') : undefined;
+  const startError = start.isError ? (start.error.body?.error ?? 'unknown') : undefined;
 
   return (
     <div className="timer-page">
@@ -287,7 +271,11 @@ export default function TimerPage() {
               preset={preset}
               phase={phase}
               session={
-                phase.name === 'focus' ? active : phase.name === 'break' ? data.lastSession : null
+                phase.name === 'focus'
+                  ? active
+                  : phase.name === 'break' || phase.name === 'workDone'
+                    ? data.lastSession
+                    : null
               }
               workingOn={
                 phase.name === 'focus'
@@ -306,10 +294,13 @@ export default function TimerPage() {
               ending={end.isPending}
               stopping={stop.isPending}
               pausing={pause.isPending}
+              changingBreak={changeBreak.isPending}
               onStart={() => start.mutate({ presetId: preset.presetId })}
               onNextRep={() =>
                 start.mutate({ presetId: preset.presetId, continueSessionId: lastId })
               }
+              onStartBreak={() => changeBreak.mutate({ sessionId: lastId, action: 'break' })}
+              onSkipBreak={() => changeBreak.mutate({ sessionId: lastId, action: 'skip-break' })}
               onPause={() => pause.mutate({ sessionId: active.sessionId, action: 'pause' })}
               onResume={() => pause.mutate({ sessionId: active.sessionId, action: 'resume' })}
               onEnd={() => end.mutate(active.sessionId)}
@@ -326,6 +317,12 @@ export default function TimerPage() {
           {pause.isError && (
             <p className="timer-field-error" role="alert">
               Couldn’t {pause.variables.action} the session. Try again.
+            </p>
+          )}
+
+          {changeBreak.isError && (
+            <p className="timer-field-error" role="alert">
+              Couldn’t {changeBreak.variables.action === 'break' ? 'start' : 'skip'} the break. Try again.
             </p>
           )}
 

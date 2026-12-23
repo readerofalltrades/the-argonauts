@@ -29,11 +29,14 @@ export const TIMER_TEMPLATES = [
   { name: 'Marathon', workMinutes: 105, breakMinutes: 15, reps: 3 },
 ];
 
-// What one timer card is doing right now.
-// focus: this card's session is running, or paused with its time standing still. break: the break after this card's completed session.
-// waiting: the break is over and another rep is left. idle: ready to start rep 1.
+// What one timer card is doing right now. Nothing starts by itself: the member starts every break
+// and every rep.
+// focus: this card's session is running, or paused with its time standing still.
+// workDone: a rep is done and another is left; its break has not been started.
+// break: the member started the break, which ends at breakEndsAt. Edits are locked while it runs.
+// waiting: another rep is left and the break is over or skipped (or the timer has none).
+// idle: ready to start rep 1.
 // Mirrors runStateOf in server/src/services/sessionRules.js, which has the final say.
-// The break length comes from the session's preset (joined by the server); edits are locked while it runs.
 export function getCardPhase(state, preset, serverNowMs) {
   const { activeSession, lastSession } = state;
 
@@ -58,17 +61,19 @@ export function getCardPhase(state, preset, serverNowMs) {
     !activeSession &&
     lastSession?.presetId === preset.presetId &&
     lastSession.status === 'completed' &&
-    !lastSession.runEndedAt
+    !lastSession.runEndedAt &&
+    lastSession.repNumber < lastSession.repTotal // no break after the final rep
   ) {
-    const { repNumber: rep, repTotal } = lastSession;
+    const { repNumber: rep, repTotal, breakEndsAt } = lastSession;
     const totalMs = lastSession.breakMinutes * 60 * 1000;
-    const remainingMs = Date.parse(lastSession.endedAt) + totalMs - serverNowMs;
+    if (totalMs > 0 && !breakEndsAt) {
+      return { name: 'workDone', rep, repTotal, totalMs, remainingMs: totalMs };
+    }
+    const remainingMs = breakEndsAt ? Date.parse(breakEndsAt) - serverNowMs : 0;
     if (remainingMs > 0) {
       return { name: 'break', rep, repTotal, totalMs, remainingMs };
     }
-    if (rep < repTotal) {
-      return { name: 'waiting', rep: rep + 1, repTotal, waitedMs: -remainingMs, totalMs: workMs, remainingMs: workMs };
-    }
+    return { name: 'waiting', rep: rep + 1, repTotal, totalMs: workMs, remainingMs: workMs };
   }
 
   return { name: 'idle', rep: 1, repTotal: preset.reps, totalMs: workMs, remainingMs: workMs };

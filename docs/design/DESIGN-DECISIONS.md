@@ -72,9 +72,9 @@ The heatmap counts ended rounds over 365 days. A day can show activity without r
 
 The member chooses **Just focus** or an ongoing personal plan. Each has its own set of up to three timers per member. First use supplies a 60-minute timer with no break and one repetition. The form offers Short Work, Marathon and custom values. A timer name holds up to 40 characters. Work defaults to a permitted range of 1–240 minutes, a break can last from zero up to the work duration and repetitions range from 1 to 10.
 
-A **run** is one use of a preset. Each work **round** or rep creates a separate `Session` row. Breaks do not create rows. The server locks the member row for competing changes. Only one active round is allowed, and a break blocks a fresh run. Members may skip a break to continue the same run or stop the remaining rounds.
+A **run** is one use of a preset. Each work **round** or rep creates a separate `Session` row. Breaks do not create rows. The round a break follows stores when the break ends in `break_ends_at`. The server locks the member row for competing changes. Only one active round is allowed, and a running break blocks a fresh run.
 
-The page keeps the running event visible. It starts the next round automatically only if it observed the run and is within two minutes of the break ending. Otherwise the member starts the next round manually. Pausing stops the countdown and moves the planned end. An overdue unpaused round finishes at its planned end when the timer, profile score or streak handler checks it. A paused round never expires by itself.
+Nothing starts by itself. When a round ends with more left, the card shows **Work done** with **Start break**, **Skip break** and **Stop here**. Start break counts down the preset's break. Skip break, before or during the break, ends it at once. Either way the card then shows **Start rep N** and waits for the member. A timer without a break goes straight to Start rep N. The final round has no break, so the card returns to Start. Repeating Start break or Skip break keeps the stored end, so two tabs cannot move it. The page keeps the running event visible. Pausing stops the countdown and moves the planned end. An overdue unpaused round finishes at its planned end when the timer, profile score or streak handler checks it. A paused round never expires by itself.
 
 ### Scoring and deletion
 

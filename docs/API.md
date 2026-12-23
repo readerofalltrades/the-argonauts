@@ -76,6 +76,8 @@ For a general event set `eventType` to `general`, supply a nonempty `durationKey
 | POST | `/sessions/:sessionId/pause` | Pause the active round. |
 | POST | `/sessions/:sessionId/resume` | Resume the active round. |
 | POST | `/sessions/:sessionId/end` | End work. The server determines completion by actual elapsed work. |
+| POST | `/sessions/:sessionId/break` | Start the break after the latest completed round with rounds left. Sets its end to now plus the preset's break. Repeating keeps the end. |
+| POST | `/sessions/:sessionId/skip-break` | End that break now, before or during it. The next round still waits for `POST /sessions` with `continueSessionId`. |
 | POST | `/sessions/:sessionId/stop` | Stop after an ended round, skipping the break and any remaining rounds. |
 | DELETE | `/sessions/:sessionId` | Remove all rounds of an ended run. Scores and earned streaks survive. |
 
