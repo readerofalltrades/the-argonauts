@@ -447,6 +447,12 @@ Commit `755e707` on `feature/streaks`, with migration `010_streaks.sql`.
 
 165. **Local cleanup only.** On the local branch `chore/remove-unused-code`, deleted the old `HomePage.jsx`, which no route used, with its line in `docs/PROJECT.md`. Removed the `scoring.k` setting from the seed and corrected a leaderboard comment. Databases seeded earlier keep an unused `scoring.k` row. _Code that nothing uses makes the project harder to understand._
 
+## Phase 37 · Streak bonus
+
+166. **Made the streak raise the score.** On `feature/streak-bonus`, each run's points are multiplied by 1 + 0.2 for each streak day before today: ×1 on the first day, up to ×2 from the sixth. `scoreRules.js` gained `streakMultiplier()` and `withStreakBonus()`, which work in tenths so floating point cannot lose a point. `streakRules.js` gained `bonusDays()`, which leaves today out, and `scoreFinishedRun()` reads it through `streakBonusDays()` in the same transaction. The Profile streak card shows the bonus, and the Statistics chart now shows cumulative score instead of EXP, which stays out of the lab version. Four new unit tests bring the server to 33. _The spec asks for a streak bonus, and a linear rule is easy to explain._
+
+167. **Replaced the score chart with numbers.** Statistics now shows **Score earned** for the selected 30 or 90 days and **Score today** beside sessions, time and completion rate. Both come from two extra sums in the summary query, one of them conditional on today's local date. The cumulative chart, its history query and its styles were removed. Both figures matched sums taken straight from `ScoreRecord`. _A single total is easier to read than a line, and today's figure shows the streak bonus at work._
+
 ## Status on 16 December
 
 Sudip records the PR #9 merge at `a97cdf4`. The reviewed source includes migrations 001–010, the 29 rule tests, Friends, Leaderboard, study plans, repeated sessions, pauses, scoring and streaks. It still contains the unused `HomePage.jsx`, the seed value for `scoring.k` and the earlier general-event comment in the leaderboard repository. Entry 165 does not establish a merge of those changes.
