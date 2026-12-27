@@ -9,6 +9,7 @@ const SESSION_COLUMNS = `
   CAST(s.user_id AS CHAR)    AS userId,
   CAST(s.event_id AS CHAR)   AS eventId,
   IF(s.event_id <=> ${TIMER_EVENT_ID}, NULL, ev.title) AS eventTitle,
+  ev.end_at AS eventDeadline,
   CAST(s.preset_id AS CHAR)  AS presetId,
   p.name             AS presetName,
   p.break_minutes    AS breakMinutes,
@@ -21,7 +22,9 @@ const SESSION_COLUMNS = `
   s.paused_seconds   AS pausedSeconds,
   s.ended_at         AS endedAt,
   s.break_ends_at    AS breakEndsAt,
-  s.run_ended_at     AS runEndedAt,
+  COALESCE(s.run_ended_at, CASE WHEN s.rep_number < s.rep_total AND EXISTS (
+    SELECT 1 FROM ScoreRecord sr WHERE sr.session_id = s.session_id
+  ) THEN s.ended_at END) AS runEndedAt,
   s.planned_seconds  AS plannedSeconds,
   s.completion_ratio AS completionRatio`;
 
@@ -132,4 +135,17 @@ export async function deleteSession(conn, userId, { sessionId, runId }) {
     [sessionId, runId, userId],
   );
   return result.affectedRows > 0;
+}
+
+// Run this inexpensive candidate scan outside the per-member transaction.
+// The service rechecks the locked session before awarding any points.
+export async function expiredEventUsers() {
+  const [rows] = await pool.query(
+    `SELECT DISTINCT CAST(r.user_id AS CHAR) AS userId
+     FROM v_open_event_runs r JOIN \`Event\` e ON e.event_id = r.event_id
+     WHERE e.end_at <= UTC_TIMESTAMP()
+       AND (r.status <> 'active' OR r.paused_at IS NOT NULL OR
+            TIMESTAMPDIFF(SECOND, r.started_at, UTC_TIMESTAMP()) >= r.planned_seconds + r.paused_seconds)`,
+  );
+  return rows;
 }

@@ -1,6 +1,6 @@
 import { pool } from '../db/pool.js';
 
-export async function findCalendarItems(userId, from, to) {
+export async function findCalendarItems(userId, from, to, intervalsOnly = false) {
   const [rows] = await pool.execute(
     `SELECT
        CAST(calendar_entry_id AS CHAR) AS itemId,
@@ -14,10 +14,11 @@ export async function findCalendarItems(userId, from, to) {
        reminder_at AS reminderAt
      FROM v_calendar_items
      WHERE user_id = ?
-       AND start_at < DATE_SUB(CAST(? AS DATETIME), INTERVAL 6 HOUR)
-       AND end_at > DATE_SUB(CAST(? AS DATETIME), INTERVAL 6 HOUR)
+       AND start_at < ?
+       AND (end_at > ? OR (start_at = end_at AND start_at = ?))
+       ${intervalsOnly ? 'AND end_at > start_at' : ''}
      ORDER BY start_at, calendar_entry_id`,
-    [userId, to, from],
+    [userId, to, from, from],
   );
 
   return rows;
@@ -66,9 +67,11 @@ export async function updatePersonalCalendarItem(userId, itemId, item) {
 
 export async function deleteCalendarItem(userId, itemId) {
   const [result] = await pool.execute(
-    `DELETE FROM \`CalendarEntry\`
+    `DELETE ce FROM CalendarEntry ce
+     LEFT JOIN v_calendar_events e ON ce.user_id = e.user_id AND ce.event_id = e.event_id
      WHERE calendar_entry_id = CAST(? AS UNSIGNED)
-       AND user_id = ?`,
+       AND ce.user_id = ?
+       AND (ce.event_id IS NULL OR e.event_id IS NOT NULL)`,
     [itemId, userId],
   );
 
@@ -78,19 +81,14 @@ export async function deleteCalendarItem(userId, itemId) {
 export async function findLinkableEvents(userId) {
   const [rows] = await pool.execute(
     `SELECT CAST(e.event_id AS CHAR) AS eventId,
-            e.title,
-            e.start_at AS startAt,
-            e.end_at AS endAt
-     FROM EventParticipant AS p
-     JOIN \`Event\` AS e ON e.event_id = p.event_id
-     WHERE p.user_id = ?
-       AND p.participation_status = 'joined'
-       AND e.archived_at IS NULL
-       AND e.end_at IS NOT NULL
+            e.title, e.event_type AS eventType,
+            e.start_at AS startAt, e.end_at AS endAt
+     FROM v_calendar_events e
+     WHERE e.user_id = ?
        AND NOT EXISTS (
          SELECT 1
          FROM CalendarEntry AS ce
-         WHERE ce.user_id = p.user_id
+         WHERE ce.user_id = e.user_id
            AND ce.event_id = e.event_id
        )
      ORDER BY e.start_at, e.event_id`,
@@ -103,14 +101,9 @@ export async function findLinkableEvents(userId) {
 export async function linkCalendarEvent(userId, eventId, reminderOffsetMinutes) {
   const [result] = await pool.execute(
     `INSERT INTO CalendarEntry (user_id, event_id, reminder_offset_min)
-     SELECT p.user_id, e.event_id, ?
-     FROM EventParticipant AS p
-     JOIN \`Event\` AS e ON e.event_id = p.event_id
-     WHERE p.user_id = ?
-       AND e.event_id = CAST(? AS UNSIGNED)
-       AND p.participation_status = 'joined'
-       AND e.archived_at IS NULL
-       AND e.end_at IS NOT NULL`,
+     SELECT user_id, event_id, ?
+     FROM v_calendar_events
+     WHERE user_id = ? AND event_id = CAST(? AS UNSIGNED)`,
     [reminderOffsetMinutes, userId, eventId],
   );
 
@@ -121,9 +114,7 @@ export async function findDueCalendarReminders(userId) {
   const [rows] = await pool.execute(
     `SELECT
        CAST(calendar_entry_id AS CHAR) AS itemId,
-       kind,
-       title,
-       start_at AS startAt,
+       kind, title, start_at AS startAt,
        reminder_at AS reminderAt
      FROM v_calendar_items
      WHERE user_id = ?
@@ -138,11 +129,12 @@ export async function findDueCalendarReminders(userId) {
 
 export async function updateLinkedCalendarReminder(userId, itemId, minutes) {
   const [result] = await pool.execute(
-    `UPDATE \`CalendarEntry\`
-     SET reminder_offset_min = ?
+    `UPDATE CalendarEntry ce
+     LEFT JOIN v_calendar_events e ON ce.user_id = e.user_id AND ce.event_id = e.event_id
+     SET ce.reminder_offset_min = ?
      WHERE calendar_entry_id = CAST(? AS UNSIGNED)
-       AND user_id = ?
-       AND event_id IS NOT NULL`,
+       AND ce.user_id = ?
+       AND e.event_id IS NOT NULL`,
     [minutes, itemId, userId],
   );
 

@@ -1,7 +1,11 @@
+import { AddToCalendar } from './CalendarLinkEventForm';
+import { displayTime } from '@/lib/calendarTime';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useAuth } from '@/auth/authContext';
+import MemberAvatar from '@/components/MemberAvatar';
+import { formatMinutes } from '@/lib/timer';
 import EventProgress from '@/components/EventProgress';
 import SignedInNav from '@/components/SignedInNav';
 import { Button } from '@/components/ui/button';
@@ -9,45 +13,27 @@ import { Card, CardContent } from '@/components/ui/card';
 import { api } from '@/lib/api';
 import './EventsPage.css';
 
-const scheduleFormat = new Intl.DateTimeFormat(undefined, {
-  timeZone: 'Asia/Dhaka',
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
+function Roster({ eventId, userId }) {
+  const { data, isPending, isError } = useQuery({
+    queryKey: ['events', 'roster', userId, eventId],
+    queryFn: () => api.get(`/events/${eventId}/participants`),
+    retry: false,
+    gcTime: 0,
+    refetchInterval: 30000,
+  });
 
-function EventRulesAndScoring({ rules, scoring }) {
-  const breakMinutes = rules?.break_minutes;
-  const dailyLimit = rules?.max_sessions_per_day;
-  const hasRules = breakMinutes != null || dailyLimit != null;
-
+  if (isPending) return <p role="status">Loading participants…</p>;
+  if (isError) return <p role="alert">Participant list unavailable.</p>;
+  if (!data.participants.length) return <p className="empty-state">No one has joined yet.</p>;
   return (
-    <div className="events-detail-fields">
-      {hasRules && (
-        <section>
-          <h2>Rules</h2>
-          <ul>
-            {breakMinutes != null && <li>Break: {breakMinutes} min</li>}
-            {dailyLimit != null && <li>Daily session limit: {dailyLimit}</li>}
-          </ul>
-        </section>
-      )}
-
-      <section>
-        <h2>Scoring options</h2>
-
-        {scoring?.mode === 'user_defined' ? (
-          <p>Choose your work duration in the timer.</p>
-        ) : scoring?.options?.length ? (
-          <ul>
-            {scoring.options.map(({ key, minutes, points }) => (
-              <li key={key}>{minutes} min · {points} base points</li>
-            ))}
-          </ul>
-        ) : (
-          <p>No scoring options are configured.</p>
-        )}
-      </section>
-    </div>
+    <details className="event-roster">
+      <summary>Participants ({data.participants.length})</summary>
+      <ul>
+        {data.participants.map(({ displayName, avatarUrl }, index) => (
+          <li key={index}><MemberAvatar name={displayName} url={avatarUrl} />{displayName}</li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -65,6 +51,8 @@ function EventMembership({ event, userId }) {
         queryKey: ['events', 'detail', userId, event.eventId],
       }),
       queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+      queryClient.invalidateQueries({ queryKey: ['timer'] }),
+      queryClient.invalidateQueries({ queryKey: ['events', 'roster', userId, event.eventId] }),
     ]),
   });
 
@@ -77,12 +65,10 @@ function EventMembership({ event, userId }) {
 
   return (
     <div className="events-state">
-      {event.isJoined && <p>Joined</p>}
-
       <Button
         type="button"
         variant="outline"
-        className="events-action"
+        className={event.isJoined ? 'events-action action-remove' : 'events-action'}
         disabled={membership.isPending}
         onClick={() => membership.mutate(!event.isJoined)}
       >
@@ -91,7 +77,9 @@ function EventMembership({ event, userId }) {
 
       {membership.isError && (
         <p role="alert">
-          {membership.error?.status === 409
+          {membership.error?.body?.error === 'run_in_progress'
+            ? 'Finish your run or choose Stop here in Sessions before leaving.'
+            : membership.error?.status === 409
             ? 'This event is no longer open to join.'
             : 'Couldn’t update your membership. Try again.'}
         </p>
@@ -114,6 +102,7 @@ function EventRemoval({ eventId, userId }) {
         refetchType: 'none',
       });
       void queryClient.invalidateQueries({ queryKey: ['calendar'] });
+      void queryClient.invalidateQueries({ queryKey: ['timer'] });
       navigate('/events', { replace: true });
     },
   });
@@ -123,7 +112,7 @@ function EventRemoval({ eventId, userId }) {
       <Button
         type="button"
         variant="outline"
-        className="events-action"
+        className="events-action event-remove"
         onClick={() => setConfirming(true)}
       >
         Remove event
@@ -160,7 +149,9 @@ function EventRemoval({ eventId, userId }) {
       </div>
 
       {removal.isError && (
-        <p role="alert">Couldn’t remove the event. Try again.</p>
+        <p role="alert">{removal.error?.body?.error === 'run_in_progress'
+          ? 'Someone has an unfinished run. Wait for it to finish before removing this event.'
+          : 'Couldn’t remove the event. Try again.'}</p>
       )}
     </div>
   );
@@ -169,10 +160,12 @@ function EventRemoval({ eventId, userId }) {
 export default function EventDetailsPage() {
   const { eventId } = useParams();
   const { user } = useAuth();
+  const zone = user.timeZone;
 
   const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: ['events', 'detail', user.id, eventId],
     queryFn: () => api.get(`/events/${encodeURIComponent(eventId)}`),
+    refetchInterval: 30000,
     retry: false,
   });
 
@@ -213,24 +206,28 @@ export default function EventDetailsPage() {
         {event && !isMissing && (
           <Card className="events-header">
             <CardContent className="events-card-content">
-              <h1>{event.title}</h1>
+              <div className="events-heading-row">
+                <h1>{event.title}</h1>
+                <span className="event-phase" data-phase={event.phase}>{event.phase}{event.isJoined && event.eventType === 'general' && ' · Joined'}</span>
+              </div>
               {event.objective && <p>{event.objective}</p>}
 
+              <p className="events-meta">Time zone · {zone}</p>
               <dl className="events-detail-fields">
                 <div>
-                  <dt>Starts (Dhaka)</dt>
+                  <dt>Starts</dt>
                   <dd>
                     <time dateTime={event.startAt}>
-                      {scheduleFormat.format(new Date(event.startAt))}
+                      {displayTime(event.startAt, zone)}
                     </time>
                   </dd>
                 </div>
                 <div>
-                  <dt>{event.eventType === 'personal' ? 'Deadline (Dhaka)' : 'Ends (Dhaka)'}</dt>
+                  <dt>{event.eventType === 'personal' ? 'Deadline' : 'Ends'}</dt>
                   <dd>
                     {event.endAt ? (
                       <time dateTime={event.endAt}>
-                        {scheduleFormat.format(new Date(event.endAt))}
+                        {displayTime(event.endAt, zone)}
                       </time>
                     ) : (
                       'No scheduled end'
@@ -248,15 +245,11 @@ export default function EventDetailsPage() {
               {event.eventType === 'personal' ? (
                 <>
                   <EventProgress
+                    phase={event.phase}
                     goalMinutes={event.goalMinutes}
                     loggedSeconds={event.loggedSeconds}
                     sessionCount={event.sessionCount}
                   />
-                  {event.phase === 'ongoing' && (
-                    <Button asChild className="events-primary">
-                      <Link to={`/timer?event=${event.eventId}`}>Work on this</Link>
-                    </Button>
-                  )}
                   {event.phase === 'ended' && (
                     <p className="events-meta">
                       The deadline has passed. Edit the event to extend it and log more work.
@@ -264,9 +257,24 @@ export default function EventDetailsPage() {
                   )}
                 </>
               ) : (
-                <EventRulesAndScoring rules={event.rules} scoring={event.scoring} />
+                <>
+                  {event.isCreator || event.isJoined
+                    ? <Roster userId={user.id} eventId={event.eventId} />
+                    : <p>{event.participantCount} joined</p>}
+                  <p>Your work · {formatMinutes(Math.floor(event.loggedSeconds / 60))} · {event.completedSessionCount} completed sessions</p>
+                  {!event.endAt && <p>The organizer must set an end date before this event can be timed or linked.</p>}
+                </>
+              )}
+              <div className="event-actions">
+              {event.phase === 'ongoing' && event.endAt && event.isJoined && (
+                <Button asChild className="events-primary">
+                  <Link to={`/timer?event=${event.eventId}`}>Work on this</Link>
+                </Button>
               )}
               <EventMembership key={event.eventId} event={event} userId={user.id} />
+              {event.isJoined && event.endAt && !['draft', 'archived'].includes(event.phase) && (
+                <AddToCalendar key={event.eventId} eventId={event.eventId} />
+              )}
 
               {canManage && (
                 <>
@@ -281,6 +289,7 @@ export default function EventDetailsPage() {
                   />
                 </>
               )}
+              </div>
             </CardContent>
           </Card>
         )}

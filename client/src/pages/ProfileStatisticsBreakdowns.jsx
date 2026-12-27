@@ -1,22 +1,16 @@
+import { formatDuration, workByType, hourLevel } from '@/lib/profileActivity';
 import { Card, CardContent } from '@/components/ui/card';
 
-const eventTypes = [
-  ['focus', 'Just focus'],
-  ['personal', 'My events'],
-  ['general', 'General events'],
-];
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const hours = Array.from({ length: 24 }, (_, hour) => hour);
-const clockLabel = (hour) => `${String(hour).padStart(2, '0')}:00`;
+const clockLabel = hour => String(hour).padStart(2, '0');
 
 export default function ProfileStatisticsBreakdowns({
   byEventType,
   byWeekdayHour,
 }) {
-  const countsByType = new Map(
-    byEventType.map(({ eventType, sessionCount }) => [eventType, sessionCount]),
-  );
-  const total = byEventType.reduce((sum, row) => sum + row.sessionCount, 0);
+  const categories = workByType(byEventType);
+  const peak = Math.max(0, ...byWeekdayHour.map(row => row.sessionCount));
 
   const countsByHour = new Map(
     byWeekdayHour.map(({ weekday, hour, sessionCount }) => [
@@ -31,30 +25,20 @@ export default function ProfileStatisticsBreakdowns({
         <CardContent className="profile-statistics-metric-content">
           <h2>What you worked on</h2>
 
-          {total === 0 ? (
-            <p>No sessions in this range.</p>
-          ) : (
-            <ul className="profile-breakdown-list">
-              {eventTypes.map(([type, label]) => {
-                const count = countsByType.get(type) ?? 0;
-
-                return (
-                  <li key={type}>
-                    <div className="profile-breakdown-label">
-                      <span>{label}</span>
-                      <span>{count} {count === 1 ? 'session' : 'sessions'}</span>
-                    </div>
-                    <div className="profile-breakdown-track" aria-hidden="true">
-                      <div
-                        className="profile-breakdown-fill"
-                        style={{ width: `${(count / total) * 100}%` }}
-                      />
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <p>{byEventType.length ? 'Share of logged time, including rounds ended early.' : 'No sessions in this range.'}</p>
+          <ul className="profile-breakdown-list">
+            {categories.map(({ type, label, count, seconds, share }) => (
+              <li key={type}>
+                <div className="profile-breakdown-label">
+                  <span>{label}</span>
+                  <span>{count} {count === 1 ? 'session' : 'sessions'} · {formatDuration(seconds)}</span>
+                </div>
+                <div className="profile-breakdown-track" aria-hidden="true">
+                  <div className="profile-breakdown-fill" style={{ width: `${share * 100}%` }} />
+                </div>
+              </li>
+            ))}
+          </ul>
         </CardContent>
       </Card>
 
@@ -63,7 +47,7 @@ export default function ProfileStatisticsBreakdowns({
           <h2>Activity by weekday and hour</h2>
 
           {byWeekdayHour.length === 0 ? (
-            <p>No sessions in this range.</p>
+            <p className="empty-state">No sessions in this range.</p>
           ) : (
             <div
               className="profile-hourly-scroll"
@@ -72,7 +56,7 @@ export default function ProfileStatisticsBreakdowns({
               tabIndex={0}
             >
               <table className="profile-hourly-table">
-                <caption>Session starts in your local time</caption>
+                <caption>Local session starts by hour (00–23)</caption>
                 <thead>
                   <tr>
                     <th scope="col">Day</th>
@@ -89,8 +73,9 @@ export default function ProfileStatisticsBreakdowns({
                         const count = countsByHour.get(`${weekday}-${hour}`) ?? 0;
 
                         return (
-                          <td key={hour} data-level={Math.min(count, 3)}>
-                            {count}
+                          <td key={hour} data-level={hourLevel(count, peak)}
+                            title={`${day} ${clockLabel(hour)}:00 · ${count} ${count === 1 ? 'start' : 'starts'}`}>
+                            {count || null}
                           </td>
                         );
                       })}
@@ -98,6 +83,13 @@ export default function ProfileStatisticsBreakdowns({
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+          {peak > 0 && (
+            <div className="profile-scale profile-hour-scale">
+              <span>0</span>
+              {[0, 1, 2, 3, 4].map(level => <i key={level} data-level={level} aria-hidden="true" />)}
+              <span>{peak} {peak === 1 ? 'start' : 'starts'} at peak</span>
             </div>
           )}
         </CardContent>

@@ -1,3 +1,4 @@
+import { formatDuration } from '@/lib/profileActivity';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -9,18 +10,6 @@ const percentFormat = new Intl.NumberFormat(undefined, {
   style: 'percent',
   maximumFractionDigits: 1,
 });
-
-function formatDuration(seconds) {
-  if (seconds === 0) return '0 min';
-  if (seconds < 60) return '< 1 min';
-
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  const remainder = minutes % 60;
-
-  if (hours === 0) return `${minutes} min`;
-  return remainder === 0 ? `${hours} h` : `${hours} h ${remainder} min`;
-}
 
 export default function ProfileStatistics({ userId }) {
   const [days, setDays] = useState('30');
@@ -38,8 +27,10 @@ export default function ProfileStatistics({ userId }) {
       <label className="profile-statistics-range">
         Date range
         <select value={days} onChange={(event) => setDays(event.target.value)}>
+          <option value="7">Last 7 days</option>
           <option value="30">Last 30 days</option>
           <option value="90">Last 90 days</option>
+          <option value="all">All time</option>
         </select>
       </label>
 
@@ -66,6 +57,7 @@ export default function ProfileStatistics({ userId }) {
         <div className="profile-statistics-summary">
           {[
             ['Sessions', numberFormat.format(summary.sessionCount)],
+            ['Active days', numberFormat.format(summary.activeDays)],
             ['Time logged', formatDuration(summary.timeLoggedSeconds)],
             [
               'Completion rate',

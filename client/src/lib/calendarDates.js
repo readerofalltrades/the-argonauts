@@ -1,10 +1,3 @@
-const dhakaDate = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Dhaka',
-  year: 'numeric',
-  month: 'numeric',
-  day: 'numeric',
-});
-
 const monthLabel = new Intl.DateTimeFormat(undefined, {
   timeZone: 'UTC',
   month: 'long',
@@ -22,14 +15,6 @@ const weekLabel = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
   year: 'numeric',
 });
-
-export function getCalendarToday() {
-  const parts = Object.fromEntries(
-    dhakaDate.formatToParts(new Date()).map(({ type, value }) => [type, value]),
-  );
-
-  return new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
-}
 
 export function addCalendarDays(date, amount) {
   const result = new Date(date);

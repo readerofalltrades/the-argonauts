@@ -5,6 +5,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import './index.css';
 import App from './App.jsx';
+import './appearance.css';
 import { AuthProvider } from '@/auth/AuthProvider';
 import { queryClient } from '@/lib/queryClient';
 

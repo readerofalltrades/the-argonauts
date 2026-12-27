@@ -1,10 +1,12 @@
+import { useSearchParams, useLocation } from 'react-router';
+import { useAuth } from '@/auth/authContext';
+import { calendarDate } from '@/lib/calendarTime';
 import { useState } from 'react';
 import SignedInNav from '@/components/SignedInNav';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
   formatCalendarPeriod,
-  getCalendarToday,
   moveCalendarDate,
 } from '@/lib/calendarDates';
 import CalendarSchedule from './CalendarSchedule.jsx';
@@ -24,11 +26,22 @@ function getInitialView() {
 }
 
 export default function CalendarPage() {
-  const [view, setView] = useState(getInitialView);
-  const [today, setToday] = useState(getCalendarToday);
-  const [date, setDate] = useState(today);
+  const { user } = useAuth();
+  const location = useLocation();
+  const [params] = useSearchParams();
+  const day = params.get('day');
+  const target = day && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day))
+    ? day : null;
+  return <Calendar key={user.timeZone + location.key} zone={user.timeZone}
+    target={target} itemId={target && params.get('item')}
+    />;
+}
+
+function Calendar({ zone, target, itemId }) {
+  const [view, setView] = useState(target ? 'day' : getInitialView);
+  const today = calendarDate(Date.now(), zone);
+  const [date, setDate] = useState(() => target ? new Date(target + 'T00:00Z') : today);
   const [addItemMode, setAddItemMode] = useState(null);
-  const showAddItem = addItemMode !== null;
 
   function closeAddItem() {
     setAddItemMode(null);
@@ -44,9 +57,7 @@ export default function CalendarPage() {
   }
 
   function goToToday() {
-    const currentDay = getCalendarToday();
-    setToday(currentDay);
-    setDate(currentDay);
+    setDate(today);
   }
 
   function openDay(day) {
@@ -62,17 +73,11 @@ export default function CalendarPage() {
         <Card className="calendar-header">
           <CardContent className="calendar-header-content">
             <div className="calendar-title-row">
-              <h1>Calendar</h1>
-
-              <Button
-                type="button"
-                className="calendar-primary"
-                aria-expanded={showAddItem}
-                aria-controls={showAddItem ? 'calendar-add-item' : undefined}
-                onClick={() => setAddItemMode('choose')}
-              >
-                Add item
-              </Button>
+              <div><h1>Calendar</h1><small>Time zone · {zone}</small></div>
+              <div className="calendar-controls">
+                <Button variant="outline" onClick={() => setAddItemMode('event')}>Link joined event</Button>
+                <Button className="calendar-primary" onClick={() => setAddItemMode('personal')}>Add item</Button>
+              </div>
             </div>
 
             <div className="calendar-toolbar">
@@ -117,58 +122,15 @@ export default function CalendarPage() {
           </CardContent>
         </Card>
 
-        {showAddItem && (
-          <div id="calendar-add-item">
-            {addItemMode === 'choose' && (
-              <section className="calendar-item-form" aria-labelledby="calendar-add-heading">
-                <h2 id="calendar-add-heading">Add item</h2>
-
-                <div className="calendar-form-actions">
-                  <Button
-                    type="button"
-                    className="calendar-primary"
-                    onClick={() => setAddItemMode('personal')}
-                  >
-                    Personal item
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="calendar-secondary"
-                    onClick={() => setAddItemMode('event')}
-                  >
-                    Link a joined event
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="calendar-secondary"
-                    onClick={closeAddItem}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </section>
-            )}
-
-            {addItemMode === 'personal' && (
-              <CalendarItemForm
-                date={date}
-                onCancel={closeAddItem}
-                onSaved={handleItemSaved}
-              />
-            )}
-
-            {addItemMode === 'event' && (
-              <CalendarLinkEventForm
-                onCancel={closeAddItem}
-                onSaved={handleItemSaved}
-              />
-            )}
-          </div>
+        {addItemMode === 'personal' && (
+          <CalendarItemForm date={date} onCancel={closeAddItem} onSaved={handleItemSaved} />
+        )}
+        {addItemMode === 'event' && (
+          <CalendarLinkEventForm onCancel={closeAddItem} onSaved={handleItemSaved} />
         )}
 
         <CalendarSchedule
+          itemId={itemId}
           date={date}
           today={today}
           view={view}

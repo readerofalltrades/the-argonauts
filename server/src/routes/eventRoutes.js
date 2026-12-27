@@ -4,6 +4,7 @@ import {
   changeGeneralEventMembership,
   createEvent,
   findVisibleEventById,
+  findEventParticipants,
   findVisibleEvents,
   getEventCreationOptions,
   removeEvent,
@@ -18,7 +19,6 @@ function isValidEventId(value) {
 }
 
 const eventTimestamp = z.iso.datetime().regex(/^[1-9]\d{3}-/);
-const presetKey = z.string().min(1).max(50);
 const MAX_GOAL_MINUTES = 1000 * 60;
 
 const eventFields = {
@@ -31,11 +31,8 @@ const eventBody = z.discriminatedUnion('eventType', [
   z.object({
     ...eventFields,
     eventType: z.literal('general'),
-    endAt: eventTimestamp.nullish(),
+    endAt: eventTimestamp,
     status: z.enum(['draft', 'active']).default('active'),
-    durationKeys: z.array(presetKey).min(1),
-    breakMinutes: z.int().nonnegative().nullish(),
-    maxSessionsPerDay: z.int().positive().nullish(),
   }),
   z.object({
     ...eventFields,
@@ -44,7 +41,7 @@ const eventBody = z.discriminatedUnion('eventType', [
     goalMinutes: z.int().min(1).max(MAX_GOAL_MINUTES),
   }),
 ]).refine(
-  ({ startAt, endAt }) => !endAt || Date.parse(endAt) > Date.parse(startAt),
+  ({ startAt, endAt }) => Math.floor(Date.parse(endAt) / 1000) > Math.floor(Date.parse(startAt) / 1000),
   { path: ['endAt'], message: 'End time must be after start time.' },
 );
 
@@ -89,6 +86,15 @@ eventRoutes.post('/', async (req, res) => {
   }
 
   return res.status(201).json(result);
+});
+
+eventRoutes.get('/:eventId/participants', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const { eventId } = req.params;
+  if (!isValidEventId(eventId)) return res.status(400).json({ error: 'invalid_event_id' });
+  const participants = await findEventParticipants(req.user.user_id, eventId);
+  if (!participants) return res.status(404).json({ error: 'event_not_found' });
+  return res.json({ participants });
 });
 
 eventRoutes.get('/:eventId', async (req, res) => {
@@ -151,7 +157,7 @@ eventRoutes.delete('/:eventId', async (req, res) => {
     return res.status(403).json(result);
   }
 
-  if (result.error === 'timer_event_protected') {
+  if (result.error === 'run_in_progress' || result.error === 'timer_event_protected') {
     return res.status(409).json(result);
   }
 
@@ -185,7 +191,7 @@ eventRoutes.patch('/:eventId', async (req, res) => {
   }
 
   if (
-    result.error === 'event_archived' ||
+    ['run_in_progress', 'event_archived', 'already_published', 'start_locked', 'deadline_locked'].includes(result.error) ||
     result.error === 'timer_event_protected'
   ) {
     return res.status(409).json(result);

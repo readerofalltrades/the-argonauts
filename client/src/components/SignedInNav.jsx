@@ -18,30 +18,21 @@ export default function SignedInNav() {
 
   return (
     <header className="signed-in-topbar">
-      <span className="signed-in-wordmark">The Argonauts</span>
+      <span className="signed-in-wordmark">
+        <img src="/argonauts.svg" width="36" height="36" alt="" />
+        The Argonauts
+      </span>
 
       <nav className="signed-in-nav" aria-label="Main navigation">
-        {destinations.map(({ label, to }) =>
-          to ? (
-            <NavLink key={label} to={to} end className="signed-in-nav-link">
-              {label}
-            </NavLink>
-          ) : (
-            <Button key={label} type="button" variant="ghost" disabled>
-              {label}
-            </Button>
-          ),
-        )}
-
-        <Button
-          type="button"
-          variant="outline"
-          className="signed-in-sign-out"
-          onClick={logout}
-        >
-          Sign out
-        </Button>
+        {destinations.map(({ label, to }) => (
+          <NavLink key={to} to={to} end={to === '/'} className="signed-in-nav-link">
+            {label}
+          </NavLink>
+        ))}
       </nav>
+      <Button type="button" variant="outline" className="signed-in-sign-out" onClick={logout}>
+        Sign out
+      </Button>
       <CalendarReminders />
     </header>
   );

@@ -20,11 +20,13 @@ All routes below require sign-in. Private resources use the signed-in member’s
 | Method | Path | Request or result |
 | --- | --- | --- |
 | PUT | `/profile/time-zone` | Send `{"timeZone":"Asia/Dhaka"}`. The server and MySQL must recognize the zone. |
-| GET | `/profile/journal` | `status` accepts `all`, `completed` or `ended_early`. `limit` defaults to 10 and ranges from 1 to 200. Returns the newest matching sessions and `hasMore`. |
+| GET | `/profile/journal` | `status` accepts `all`, `completed` or `ended_early`. `limit` defaults to 10 and ranges from 1 to 200. Returns `sessions` newest first and `hasMore`. Each row has `sessionId`, `eventTitle`, `sessionName`, `localDate`, `startedAt`, `roundNumber`, `roundTotal`, `status` and `elapsedSeconds`. |
 | GET | `/profile/heatmap` | Local dates with activity over the last 365 days. |
-| GET | `/profile/score` | Total unrevoked points, including retained scores after deletion. |
+| GET | `/profile/score` | Returns `score` (total unrevoked points including retained scores), `seasonRank` (null if unranked), `friendCount` (accepted only) and `memberSince`. |
 | GET | `/profile/streak` | Current and longest counts, daily target state, minutes remaining, countdown, save state and the score `multiplier` that today's work earns. |
-| GET | `/profile/statistics` | `days=30` by default or `days=90`. Returns a summary (sessions, time, completion rate, `scoreEarned` in the range and `scoreToday`) and two breakdowns. |
+| GET | `/profile/statistics` | Accepts `days=7`, `30` (default), `90` or `all`. Returns `days`, `summary`, `byEventType` and `byWeekdayHour`. |
+
+The summary contains `sessionCount`, `activeDays`, `timeLoggedSeconds`, `completionRate` (fraction or null for an empty range), `scoreEarned` and `scoreToday`. Numeric periods include today. All time has no lower bound and ends today. Dates use the member’s local start day. Event-type rows contain `eventType` (focus, personal or general), `sessionCount` and `timeLoggedSeconds`. Hourly rows contain `weekday` (Monday 0), `hour` (0–23) and `sessionCount`.
 
 The score and streak handlers check for expired timers before reading. When verifying an offline finish, refresh the Journal and Statistics after settlement.
 
@@ -33,19 +35,21 @@ The score and streak handlers check for expired timers before reading. When veri
 | Method | Path | Request or result |
 | --- | --- | --- |
 | GET | `/events` | Visible events with membership, phase and member progress. |
-| GET | `/events/creation-options` | Creation permissions, threshold and duration presets. |
+| GET | `/events/creation-options` | Returns `minExp`, `canCreatePersonal` and `canCreateGeneral`. |
 | POST | `/events` | Create a personal plan or an admin-owned general event. |
-| GET | `/events/:eventId` | Event and applicable rules or scoring display options. |
+| GET | `/events/:eventId` | Returns `event` with phase, membership, creator, participant count, `loggedSeconds`, `sessionCount` and `completedSessionCount` for the requesting member. |
+| GET | `/events/:eventId/participants` | General event creator or joined member with access. Returns `participants` containing only `displayName` and `avatarUrl`. Hidden lists return 404. |
 | PATCH | `/events/:eventId` | Creator supplies the full event form, retaining the original type. |
 | DELETE | `/events/:eventId` | Returns `deleted` or `archived` as the outcome. |
 | PUT | `/events/:eventId/membership` | Join an eligible general event. |
 | DELETE | `/events/:eventId/membership` | Leave a general event. |
-| GET | `/calendar/items` | Supply `from` and `to` as Dhaka dates, YYYY-MM-DD. The upper bound is exclusive. Maximum 42 days. |
+| GET | `/calendar/items` | Supply `from` and `to` as dates in the member’s saved zone, YYYY-MM-DD. The upper bound is exclusive. Maximum 42 days. |
+| GET | `/calendar/overlaps` | Supply UTC `start` and `end` timestamps with end after start. Returns intersecting intervals in `items`. Markers and touching endpoints do not overlap. The editor excludes its own ID. |
 | POST | `/calendar/items` | Personal item with title, startAt, endAt and optional description and reminderOffsetMinutes. |
 | PATCH | `/calendar/items/:itemId` | Update a personal item using the complete form. |
 | DELETE | `/calendar/items/:itemId` | Remove the member’s calendar item or event link. |
 | GET | `/calendar/linkable-events` | Eligible joined events. |
-| POST | `/calendar/linked-events` | Send `eventId` and optional `reminderOffsetMinutes`. Duplicate links return 409. |
+| POST | `/calendar/linked-events` | Send `eventId` and optional `reminderOffsetMinutes`. Missing eligibility returns 404. Duplicate links return 409. |
 | GET | `/calendar/reminders` | Due reminders for the current member. |
 | PATCH | `/calendar/items/:itemId/reminder` | Change a linked reminder. Send `reminderOffsetMinutes` as 0–10080 or null to clear. |
 
@@ -62,7 +66,13 @@ A personal plan requires a deadline after its start and a goal from 1 to 60,000 
 }
 ```
 
-For a general event set `eventType` to `general`, supply a nonempty `durationKeys` array from creation options and omit the goal. End time is optional. Status may be `draft` or `active`. Optional rules include `breakMinutes` and `maxSessionsPerDay`.
+For a general event use the same title, objective and UTC timestamps, set `eventType` to `general` and omit `goalMinutes`. Both dates are required. Supply `status` as `draft` or `active` (default). Timers belong to members. An existing open-ended general event requires an end on edit. New events return HTTP 201 with `eventId`.
+
+A published general event cannot return to draft. After work begins its start is fixed and its end can only stay the same or move later. Conflicts include `already_published`, `start_locked`, `deadline_locked` and `run_in_progress`. Unfinished work can block leaving, removal and extension of an expired event. Removal returns `outcome`. Membership changes return 204.
+
+Calendar reads return `items` with `itemId`, `kind`, `eventId`, `title`, `description`, `startAt`, `endAt`, `reminderOffsetMinutes` and `reminderAt`. A `personal` item is a standalone interval. An `event` is a general event interval. A `deadline` is a personal event with both timestamps equal to its deadline. Linked dates and titles follow the event. Reminder offsets count back from the displayed start or deadline. Zero means at that instant. Null means off.
+
+Standalone items require a trimmed title of 1–150 characters and an end after the start. Descriptions allow up to 2,000 characters. Reminder offsets are integer minutes from 0 to 10,080. Creates return 201 with `{"created":true}`. Successful item updates, reminder changes and deletes return 204. Deleting a link leaves membership intact.
 
 ## Timers and sessions
 
@@ -80,6 +90,8 @@ For a general event set `eventType` to `general`, supply a nonempty `durationKey
 | POST | `/sessions/:sessionId/skip-break` | End that break now, before or during it. The next round still waits for `POST /sessions` with `continueSessionId`. |
 | POST | `/sessions/:sessionId/stop` | Stop after an ended round, skipping the break and any remaining rounds. |
 | DELETE | `/sessions/:sessionId` | Remove all rounds of an ended run. Scores and earned streaks survive. |
+
+The timer state includes `serverNow`, `available`, `limits`, `events`, `selectedEventId`, `presets`, `activeSession` and `lastSession`. Eligible scheduled events include ongoing personal plans and joined general events. A running round past its deadline can appear as `finishing`. No new pause or round may start after cutoff. A paused round closes at cutoff and a running round can finish. See [timing and scoring](design/DESIGN-DECISIONS.md#session-tab).
 
 The server determines the event from the preset. A second active session or an unavailable plan can return 409. The service returns 503 when a required setup record is missing. Check the [seed and migration steps](setup/SETUP-Shared-Steps.md).
 

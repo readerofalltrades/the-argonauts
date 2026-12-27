@@ -26,7 +26,7 @@ function MemberList({ title, members, empty, actions }) {
             <li className="social-row" key={member.userId}>
               <MemberAvatar name={member.displayName} url={member.avatarUrl} />
               <span className="social-name">{member.displayName}</span>
-              {actions(member)}
+              <div className="friend-actions">{actions(member)}</div>
             </li>
           ))}
         </ul>
@@ -132,7 +132,7 @@ export default function FriendsPage() {
               actions={(member) => (
                 <>
                   {button('Accept', () => accept.mutate(member.userId), 'social-primary')}
-                  {button('Decline', () => remove.mutate(member.userId))}
+                  {button('Decline', () => remove.mutate(member.userId), 'action-remove')}
                 </>
               )}
             />
@@ -143,7 +143,7 @@ export default function FriendsPage() {
               actions={(member) =>
                 button('Remove', () => {
                   if (window.confirm(`Remove ${member.displayName}?`)) remove.mutate(member.userId);
-                })
+                }, 'action-remove')
               }
             />
             <MemberList

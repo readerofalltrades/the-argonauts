@@ -3,7 +3,7 @@ import './EventProgress.css';
 
 // Work logged for a planned event against its goal. Work past the goal is shown as overtime:
 // the bar then spans everything done, with the goal part and the overtime part side by side.
-export default function EventProgress({ goalMinutes, loggedSeconds, sessionCount }) {
+export default function EventProgress({ phase, goalMinutes, loggedSeconds, sessionCount }) {
   const loggedMinutes = Math.floor(loggedSeconds / 60);
   const sessions = `${sessionCount} ${sessionCount === 1 ? 'session' : 'sessions'}`;
 
@@ -22,7 +22,7 @@ export default function EventProgress({ goalMinutes, loggedSeconds, sessionCount
       <p className="event-progress-text">
         <strong>{summary}</strong>
         {' · '}
-        {sessions}
+        {sessions} · {Math.floor(loggedSeconds * 100 / (goalMinutes * 60))}%
       </p>
       <div
         className="event-progress-track"
@@ -42,7 +42,7 @@ export default function EventProgress({ goalMinutes, loggedSeconds, sessionCount
         )}
       </div>
       <p className="event-progress-text">
-        {!reached && `${formatMinutes(goalMinutes - loggedMinutes)} to go`}
+        {!reached && `${formatMinutes(goalMinutes - loggedMinutes)} ${['ended', 'archived'].includes(phase) ? 'short of goal' : 'remaining'}`}
         {reached && 'Goal reached'}
         {overtime > 0 && ` · ${formatMinutes(overtime)} overtime`}
       </p>

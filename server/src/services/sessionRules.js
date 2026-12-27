@@ -114,3 +114,17 @@ export function validatePreset({ name, workMinutes, breakMinutes, reps }, maxWor
 export function canDeleteSession(session) {
   return Boolean(session && session.status !== 'active');
 }
+
+export function deadlinePassed(session, now) {
+  return Boolean(session?.eventDeadline && session.eventDeadline <= now);
+}
+
+// An unpaused round can finish beyond the deadline. A paused clock cannot
+// finish on its own, so settle it at the cutoff with only work already done.
+export function automaticEnd(session, now) {
+  if (!session) return null;
+  if (session.pausedAt && deadlinePassed(session, now)) {
+    return new Date(Math.max(+session.pausedAt, +session.eventDeadline));
+  }
+  return isPastPlannedEnd(session, now) ? plannedEndOf(session) : null;
+}

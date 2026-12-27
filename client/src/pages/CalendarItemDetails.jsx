@@ -1,177 +1,63 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { api } from '@/lib/api';
-import CalendarReminderForm from './CalendarReminderForm.jsx';
 import { Link } from 'react-router';
-const dateTimeLabel = new Intl.DateTimeFormat(undefined, {
-  timeZone: 'Asia/Dhaka',
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
-
-function formatReminder(minutes) {
-  if (minutes == null) return 'None';
-  if (minutes === 0) return 'At start time';
-  return `${minutes} min before start`;
-}
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/auth/authContext';
+import { api } from '@/lib/api';
+import { itemRange, reminderText, reminderValue } from '@/lib/calendarTime';
+import CalendarDialog from './CalendarDialog';
+import CalendarReminderForm from './CalendarReminderForm';
 
 export default function CalendarItemDetails({ item, onEdit, onClose }) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [isEditingReminder, setIsEditingReminder] = useState(false);
-  const queryClient = useQueryClient();
-  const isLinked = item.kind === 'event';
-
-  const deleteItem = useMutation({
-    mutationFn: () => api.delete(`/calendar/items/${item.itemId}`),
+  const { user } = useAuth();
+  const client = useQueryClient();
+  const [mode, setMode] = useState('details');
+  const linked = !!item.eventId;
+  const deadline = item.kind === 'deadline';
+  const path = '/calendar/items/' + item.itemId;
+  const action = linked ? 'Unlink' : 'Delete';
+  const change = useMutation({
+    mutationFn: body => body ? api.patch(path + '/reminder', body) : api.delete(path),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['calendar', 'items'] });
-      void queryClient.invalidateQueries({ queryKey: ['calendar', 'reminders'] });
-      void queryClient.invalidateQueries({
-        queryKey: ['calendar', 'linkable-events'],
-      });
+      void client.invalidateQueries({ queryKey: ['calendar'] });
       onClose();
     },
   });
-
-  function cancelDelete() {
-    deleteItem.reset();
-    setConfirmDelete(false);
-  }
-
   return (
-    <Card className="calendar-schedule">
-      <CardContent className="calendar-schedule-content calendar-item-details">
-        <div className="calendar-title-row">
-          <h2>{item.title}</h2>
-
+    <CalendarDialog title={item.title} onClose={onClose}>
+      <p>{itemRange(item, user.timeZone)}</p>
+      {item.description && <p className="calendar-item-description">{item.description}</p>}
+      {linked && <Link to={'/events/' + item.eventId}>View event →</Link>}
+      {mode === 'reminder' ? (
+        <form onSubmit={e => {
+          e.preventDefault();
+          change.mutate({ reminderOffsetMinutes: reminderValue(new FormData(e.currentTarget)) });
+        }}>
+          <fieldset disabled={change.isPending}>
+            <CalendarReminderForm minutes={item.reminderOffsetMinutes} deadline={deadline} />
+            <button className="calendar-primary">Save reminder</button>
+          </fieldset>
+        </form>
+      ) : mode === 'confirm' ? (
+        <div className="calendar-delete-confirmation">
+          <p>{linked ? 'Remove this link and reminder? Your membership stays unchanged.' : 'Delete this personal item and its reminder?'}</p>
           <div className="calendar-form-actions">
-            {!confirmDelete && !isEditingReminder && (
-              <>
-                {isLinked && item.eventId && (
-                  <Button asChild variant="outline" className="calendar-secondary">
-                    <Link to={`/events/${item.eventId}`}>View event</Link>
-                  </Button>
-                )}
-
-                {isLinked ? (
-                  <Button
-                    type="button"
-                    className="calendar-primary"
-                    onClick={() => setIsEditingReminder(true)}
-                  >
-                    Change reminder
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    className="calendar-primary"
-                    onClick={onEdit}
-                  >
-                    Edit
-                  </Button>
-                )}
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="calendar-secondary"
-                  onClick={() => setConfirmDelete(true)}
-                >
-                  {isLinked ? 'Remove from calendar' : 'Delete'}
-                </Button>
-              </>
-            )}
-
-            <Button
-              type="button"
-              variant="outline"
-              className="calendar-secondary"
-              disabled={deleteItem.isPending}
-              onClick={onClose}
-            >
-              Close details
-            </Button>
+            <button disabled={change.isPending} onClick={onClose}>Cancel</button>
+            <button className="calendar-delete-button" disabled={change.isPending}
+              onClick={() => change.mutate(null)}>Confirm {action.toLowerCase()}</button>
           </div>
         </div>
-
-        <p>{isLinked ? 'Linked event' : 'Personal item'}</p>
-
-        <dl>
-          <dt>Start · Dhaka time</dt>
-          <dd>
-            <time dateTime={item.startAt}>
-              {dateTimeLabel.format(new Date(item.startAt))}
-            </time>
-          </dd>
-
-          <dt>End · Dhaka time</dt>
-          <dd>
-            <time dateTime={item.endAt}>
-              {dateTimeLabel.format(new Date(item.endAt))}
-            </time>
-          </dd>
-
-          <dt>Reminder</dt>
-          <dd>{formatReminder(item.reminderOffsetMinutes)}</dd>
-        </dl>
-
-        {item.description && (
-          <p className="calendar-item-description">{item.description}</p>
-        )}
-
-        {isEditingReminder && (
-          <CalendarReminderForm
-            item={item}
-            onClose={() => setIsEditingReminder(false)}
-          />
-        )}
-
-        {confirmDelete && (
-          <div className="calendar-delete-confirmation">
-            <p>
-              {isLinked
-                ? 'Remove this event from your calendar? You’ll still be joined.'
-                : 'Delete this personal item? This can’t be undone.'}
-            </p>
-
-            {deleteItem.isError && (
-              <p role="alert">
-                {isLinked
-                  ? 'Couldn’t remove the calendar link. Please try again.'
-                  : 'Couldn’t delete the item. Please try again.'}
-              </p>
-            )}
-
-            <div className="calendar-form-actions">
-              <Button
-                type="button"
-                variant="outline"
-                className="calendar-secondary"
-                disabled={deleteItem.isPending}
-                onClick={cancelDelete}
-              >
-                {isLinked ? 'Keep link' : 'Keep item'}
-              </Button>
-
-              <Button
-                type="button"
-                variant="destructive"
-                className="calendar-delete-button"
-                disabled={deleteItem.isPending}
-                onClick={() => deleteItem.mutate()}
-              >
-                {deleteItem.isPending
-                  ? 'Removing…'
-                  : isLinked
-                    ? 'Remove link'
-                    : 'Delete item'}
-              </Button>
-            </div>
+      ) : (
+        <>
+          <p>Reminder · {reminderText(item.reminderOffsetMinutes, deadline)}</p>
+          <div className="calendar-form-actions">
+            <button className="action-remove" onClick={() => setMode('confirm')}>{action}</button>
+            <button className="calendar-primary" onClick={linked ? () => setMode('reminder') : onEdit}>
+              {linked ? 'Change reminder' : 'Edit'}
+            </button>
           </div>
-        )}
-      </CardContent>
-    </Card>
+        </>
+      )}
+      {change.isError && <p role="alert">Couldn’t update the item. Refresh and try again.</p>}
+    </CalendarDialog>
   );
 }

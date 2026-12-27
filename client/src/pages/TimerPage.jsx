@@ -33,16 +33,27 @@ function useNow() {
 function WorkingOnPicker({ events, value, disabled, onChange }) {
   return (
     <div className="timer-field timer-working-on">
+      <label htmlFor="timer-event">Working on</label>
       <select
-        aria-label="Event to work on"
+        id="timer-event"
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
       >
         <option value={JUST_FOCUS}>Just focus</option>
-        {events.map(({ eventId, title }) => (
-          <option key={eventId} value={eventId}>{title}</option>
+        {events.filter(event => event.finishing).map(event => (
+          <option key={event.eventId} value={event.eventId} disabled>{event.title} · Finishing</option>
         ))}
+        {['personal', 'general'].map(type => {
+          const group = events.filter(event => event.eventType === type);
+          return group.length ? (
+            <optgroup key={type} label={type === 'personal' ? 'My events' : 'General events'}>
+              {group.map(({ eventId, title }) => (
+                <option key={eventId} value={eventId}>{title}</option>
+              ))}
+            </optgroup>
+          ) : null;
+        })}
       </select>
     </div>
   );
@@ -69,7 +80,9 @@ function LastSession({ session, disabled, onChanged }) {
           {session.eventTitle && ` for ${session.eventTitle}`}
           {' · '}
           {session.repTotal > 1 && `Rep ${session.repNumber} of ${session.repTotal} · `}
-          {completed ? 'Completed' : 'Ended early'}
+          <span className="round-status" data-phase={session.status}>
+            {completed ? 'Completed' : 'Ended early'}
+          </span>
         </p>
         <p>
           {completed
@@ -135,6 +148,7 @@ export default function TimerPage() {
   const { data, isPending, isError, isPlaceholderData, refetch } = useQuery({
     queryKey: ['timer', chosenEvent],
     queryFn: () => fetchTimer(chosenEvent),
+    refetchInterval: 15000,
     placeholderData: keepPreviousData, // keep the page up while another event's timers load
     retry: false,
   });
@@ -185,6 +199,7 @@ export default function TimerPage() {
   });
 
   const serverNowMs = data ? now + data.clockOffsetMs : 0;
+  const finishing = data?.events.some(event => event.finishing);
   const cards = (data?.presets ?? []).map((preset) => ({
     preset,
     phase: getCardPhase(data, preset, serverNowMs),
@@ -223,7 +238,8 @@ export default function TimerPage() {
     return (
       <div className="timer-page">
         <SignedInNav />
-        <div className="timer-layout">
+        <main className="timer-layout">
+          <h1>Sessions</h1>
           {isPending ? (
             <p role="status">Loading timer…</p>
           ) : (
@@ -234,7 +250,7 @@ export default function TimerPage() {
               </Button>
             </div>
           )}
-        </div>
+        </main>
       </div>
     );
   }
@@ -246,7 +262,7 @@ export default function TimerPage() {
       <SignedInNav />
 
       <main className="timer-layout">
-        <h1 className="sr-only">Sessions</h1>
+        <h1>Sessions</h1>
 
         <div className="timer-stack">
           {!data.available && (
@@ -265,6 +281,10 @@ export default function TimerPage() {
             }}
           />
 
+          {finishing && <p role="status">The deadline passed. Finish this round or end early. No further rounds will start.</p>}
+          {!cards.length && data.available && !finishing && adding !== shownEvent && !isPlaceholderData && (
+            <p className="empty-state">No timers here yet. Add a timer to choose your work and break lengths.</p>
+          )}
           {cards.map(({ preset, phase }) => (
             <TimerCard
               key={preset.presetId}
@@ -293,7 +313,7 @@ export default function TimerPage() {
               starting={start.isPending && start.variables.presetId === preset.presetId}
               ending={end.isPending}
               stopping={stop.isPending}
-              pausing={pause.isPending}
+              pausing={pause.isPending || finishing}
               changingBreak={changeBreak.isPending}
               onStart={() => start.mutate({ presetId: preset.presetId })}
               onNextRep={() =>
@@ -332,7 +352,7 @@ export default function TimerPage() {
             </p>
           )}
 
-          {adding ? (
+          {finishing ? null : adding === shownEvent ? (
             <Card className="timer-card">
               <CardContent className="timer-card-content">
                 <h2>New timer</h2>
@@ -346,7 +366,7 @@ export default function TimerPage() {
             </Card>
           ) : (
             cards.length < data.limits.maxPresets && (
-              <Button type="button" variant="outline" className="timer-add" disabled={isPlaceholderData} onClick={() => setAdding(true)}>
+              <Button type="button" variant="outline" className="timer-add" disabled={isPlaceholderData} onClick={() => setAdding(shownEvent)}>
                 + Add timer
               </Button>
             )

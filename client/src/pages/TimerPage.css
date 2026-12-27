@@ -1,34 +1,7 @@
-/* Palette follows the Calendar page (UI-COLOR-PALETTE: sailcloth, harbor blue, sunlit gold, sea green, terracotta). */
-.timer-page {
-  --timer-bg: #f5e8cd;
-  --timer-surface: #fff9eb;
-  --timer-text: #1d3947;
-  --timer-focus: #e3a747;
-  --timer-break: #347d6d;
-  --timer-danger: #b5533c;
-
-  min-height: 100svh;
-  padding: clamp(1rem, 4vw, 3rem);
-  background: var(--timer-bg);
-  color: var(--timer-text);
-  font-family: system-ui, sans-serif;
-}
-
-@media (prefers-color-scheme: dark) {
-  .timer-page {
-    --timer-bg: #102634;
-    --timer-surface: #1d3947;
-    --timer-text: #f5e8cd;
-    --timer-focus: #f0bc62;
-    --timer-break: #75c5ad;
-    --timer-danger: #e88a72;
-  }
-}
-
 .timer-layout {
   display: grid;
   gap: 1rem;
-  max-width: 72rem;
+  max-width: var(--argo-width);
   margin-inline: auto;
 }
 
@@ -57,28 +30,6 @@
   }
 }
 
-.timer-page .timer-add {
-  justify-self: start;
-  border: 1px dashed color-mix(in srgb, var(--timer-text) 55%, transparent);
-  border-radius: 0.5rem;
-  background: var(--timer-bg);
-  color: var(--timer-text);
-}
-
-.timer-page .timer-add:hover {
-  background: var(--timer-surface);
-  color: var(--timer-text);
-}
-
-.timer-page .timer-card {
-  border: 1px solid color-mix(in srgb, var(--timer-text) 22%, transparent);
-  border-radius: 1rem;
-  background: var(--timer-surface);
-  color: var(--timer-text);
-  box-shadow: none;
-  font-size: 0.95rem;
-}
-
 .timer-card-content {
   display: grid;
   gap: 1rem;
@@ -97,11 +48,11 @@
 
 /* The running (or on-break) timer stands out from the idle ones. */
 .timer-page .timer-card-focus {
-  border-color: var(--timer-focus);
+  border-color: var(--argo-gold);
 }
 
 .timer-page .timer-card-break {
-  border-color: var(--timer-break);
+  border-color: var(--argo-sea);
 }
 
 .timer-card-header {
@@ -122,16 +73,16 @@
 }
 
 .timer-page .timer-close {
-  padding-inline: 0.5rem;
+  min-width: 2.75rem;
 }
 
 .timer-muted {
-  color: color-mix(in srgb, var(--timer-text) 70%, transparent);
+  color: var(--argo-muted);
 }
 
 /* Dial */
 .timer-dial {
-  --timer-ring: var(--timer-focus);
+  --timer-ring: var(--argo-gold);
   position: relative;
   width: min(100%, 20rem);
   aspect-ratio: 1;
@@ -139,7 +90,7 @@
 }
 
 .timer-dial-break {
-  --timer-ring: var(--timer-break);
+  --timer-ring: var(--argo-sea);
 }
 
 .timer-dial svg {
@@ -155,7 +106,7 @@
 }
 
 .timer-ring-track {
-  stroke: color-mix(in srgb, var(--timer-text) 12%, transparent);
+  stroke: color-mix(in srgb, var(--argo-ink) 12%, transparent);
 }
 
 .timer-ring-progress {
@@ -171,7 +122,7 @@
 }
 
 .timer-dial-paused {
-  --timer-ring: color-mix(in srgb, var(--timer-text) 55%, transparent);
+  --timer-ring: color-mix(in srgb, var(--argo-ink) 55%, transparent);
 }
 
 .timer-readout {
@@ -189,12 +140,6 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--timer-ring);
-}
-
-.timer-dial-idle .timer-phase,
-.timer-dial-workDone .timer-phase,
-.timer-dial-waiting .timer-phase {
-  color: color-mix(in srgb, var(--timer-text) 70%, transparent);
 }
 
 .timer-time {
@@ -215,20 +160,13 @@
 
 .timer-page .timer-primary {
   min-width: 10rem;
-  background: var(--timer-text);
-  color: var(--timer-surface);
+  max-width: 100%;
 }
 
 .timer-templates {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-
-.timer-page .timer-templates button {
-  border-color: color-mix(in srgb, var(--timer-text) 30%, transparent);
-  background: var(--timer-bg);
-  color: var(--timer-text);
 }
 
 .timer-form-actions {
@@ -244,16 +182,11 @@
 
 .timer-page .timer-delete-link {
   justify-self: start;
-  color: var(--timer-danger);
+  color: var(--argo-danger);
 }
 
 .timer-page .timer-save {
   min-width: 7rem;
-}
-
-.timer-page .timer-danger {
-  background: var(--timer-danger);
-  color: #fff9eb;
 }
 
 .timer-confirm {
@@ -287,35 +220,49 @@
 
 .timer-field :is(input, select) {
   width: 100%;
-  padding: 0.5rem 0.625rem;
-  border: 1px solid color-mix(in srgb, var(--timer-text) 30%, transparent);
-  border-radius: 0.5rem;
-  background: var(--timer-bg);
-  color: var(--timer-text);
   font-variant-numeric: tabular-nums;
 }
 
-.timer-field :is(input, select):disabled {
-  opacity: 0.6;
-}
-
-.timer-field input[aria-invalid="true"] {
-  border-color: var(--timer-danger);
-}
-
-.timer-field small {
-  color: color-mix(in srgb, var(--timer-text) 70%, transparent);
-}
-
 .timer-page .timer-field-error {
-  color: var(--timer-danger);
+  color: var(--argo-danger);
 }
 
 .timer-page .timer-working-on select {
-  background: var(--timer-surface);
+  background: var(--argo-surface);
 }
 
 .timer-last {
   display: grid;
   gap: 0.25rem;
+}
+
+.timer-layout > :is(h1, [role]) { grid-column: 1 / -1; }
+.timer-layout, .timer-side, .timer-stack { gap: var(--argo-gap); }
+.timer-layout:has(.timer-stack):not(:has(.timer-side)) {
+  max-width: 46rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.timer-stack, .timer-side, .timer-card-content, .timer-working-on, .timer-settings {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.timer-working-on label { font-weight: 600; }
+.timer-working-on select { text-overflow: ellipsis; }
+.timer-card-header { flex-wrap: wrap; }
+.timer-title { flex: 1 1 12rem; }
+.timer-card-tools { margin-inline-start: auto; }
+.timer-card .timer-phase { color: var(--argo-ink); letter-spacing: .06em; }
+.timer-dial { container-type: inline-size; }
+.timer-time { font-size: clamp(1.5rem, 18cqi, 3.75rem); white-space: nowrap; }
+.timer-readout .timer-muted { font-size: clamp(.75rem, 5cqi, .95rem); }
+.timer-last { gap: .625rem; }
+.timer-confirm { padding: .75rem; background: var(--argo-canvas); border-radius: .75rem; }
+.timer-confirm span { flex-basis: 100%; }
+.timer-confirm-start { justify-content: flex-start; }
+@media (max-width: 899px) {
+  .timer-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 30rem) {
+  .timer-page .timer-actions > button, .timer-page .timer-add { width: 100%; }
+  .timer-settings-fields { grid-template-columns: minmax(0, 1fr); }
 }

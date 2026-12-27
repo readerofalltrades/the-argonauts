@@ -10,6 +10,7 @@ export async function findRecentSessions(userId, { status, limit }) {
        IF(f.event_id <=> ${TIMER_EVENT_ID}, NULL, e.title) AS eventTitle, -- NULL = "Just focus"
        p.name AS sessionName, -- NULL once its timer is deleted
        DATE_FORMAT(f.local_date, '%Y-%m-%d') AS localDate,
+       f.started_at AS startedAt, s.rep_number AS roundNumber, s.rep_total AS roundTotal,
        f.status,
        f.elapsed_seconds AS elapsedSeconds
      FROM v_session_facts AS f
@@ -44,25 +45,48 @@ export async function findDailyActivity(userId, today) {
   return rows;
 }
 
+export async function countAcceptedFriends(userId) {
+  const [[row]] = await pool.execute(
+    `SELECT COUNT(*) AS total FROM Friendship
+     WHERE status = 'accepted' AND (requester_id = ? OR receiver_id = ?)`,
+    [userId, userId],
+  );
+  return Number(row.total);
+}
+
+// All three statistics queries use the same inclusive local dates and session states.
+function statisticsRange(userId, days, today) {
+  const filter = `
+    FROM v_session_facts AS f
+    WHERE f.user_id = ?
+      AND f.status IN ('completed', 'ended_early')
+      AND f.local_date <= CAST(? AS DATE)`;
+  if (days === 'all') return { filter, params: [userId, today] };
+  return {
+    filter: filter + ' AND f.local_date >= CAST(? AS DATE) - INTERVAL ? DAY',
+    params: [userId, today, today, days - 1],
+  };
+}
+
 export async function findStatisticsSummary(userId, days, today) {
+  const { filter, params } = statisticsRange(userId, days, today);
   const [rows] = await pool.execute(
     `SELECT
        COUNT(*) AS sessionCount,
+       COUNT(DISTINCT f.local_date) AS activeDays,
        COALESCE(SUM(f.elapsed_seconds), 0) AS timeLoggedSeconds,
        AVG(f.status = 'completed') AS completionRate,
        COALESCE(SUM(f.points), 0) AS scoreEarned,
        COALESCE(SUM(CASE WHEN f.local_date = CAST(? AS DATE) THEN f.points END), 0) AS scoreToday
-     FROM v_session_facts AS f
-     WHERE f.user_id = ?
-       AND f.status IN ('completed', 'ended_early')
-       AND f.local_date BETWEEN CAST(? AS DATE) - INTERVAL ? DAY AND CAST(? AS DATE)`,
-    [today, userId, today, days - 1, today],
+     ${filter}`,
+    [today, ...params],
   );
 
   const row = rows[0];
 
   return {
     sessionCount: Number(row.sessionCount),
+    activeDays: Number(row.activeDays),
     timeLoggedSeconds: Number(row.timeLoggedSeconds),
     completionRate: row.completionRate === null ? null : Number(row.completionRate),
     scoreEarned: Number(row.scoreEarned), // points in the range, streak bonus included
@@ -71,17 +95,11 @@ export async function findStatisticsSummary(userId, days, today) {
 }
 
 export async function findStatisticsBreakdowns(userId, days, today) {
-  const filter = `
-    FROM v_session_facts AS f
-    WHERE f.user_id = ?
-      AND f.status IN ('completed', 'ended_early')
-      AND f.local_date BETWEEN CAST(? AS DATE) - INTERVAL ? DAY AND CAST(? AS DATE)
-  `;
-  const params = [userId, today, days - 1, today];
-
+  const { filter, params } = statisticsRange(userId, days, today);
   const [[eventTypeRows], [weekdayHourRows]] = await Promise.all([
     pool.execute(
       `SELECT IF(f.event_id <=> ${TIMER_EVENT_ID}, 'focus', f.event_type) AS eventType,
+              COALESCE(SUM(f.elapsed_seconds), 0) AS timeLoggedSeconds,
               COUNT(*) AS sessionCount
        ${filter}
        GROUP BY eventType
@@ -99,7 +117,8 @@ export async function findStatisticsBreakdowns(userId, days, today) {
   ]);
 
   return {
-    byEventType: eventTypeRows.map(({ eventType, sessionCount }) => ({
+    byEventType: eventTypeRows.map(({ eventType, sessionCount, timeLoggedSeconds }) => ({
+      timeLoggedSeconds: Number(timeLoggedSeconds),
       eventType,
       sessionCount: Number(sessionCount),
     })),

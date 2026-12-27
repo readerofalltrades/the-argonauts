@@ -1,40 +1,6 @@
-.events-page {
-  --events-bg: #f5e8cd;
-  --events-surface: #fff9eb;
-  --events-text: #1d3947;
-
-  min-height: 100svh;
-  padding: clamp(1rem, 4vw, 3rem);
-  background: var(--events-bg);
-  color: var(--events-text);
-  font-family: system-ui, sans-serif;
-}
-
-@media (prefers-color-scheme: dark) {
-  .events-page {
-    --events-bg: #102634;
-    --events-surface: #1d3947;
-    --events-text: #f5e8cd;
-  }
-}
-
 .events-layout {
-  max-width: 72rem;
+  max-width: var(--argo-width);
   margin-inline: auto;
-}
-
-.events-page .events-header {
-  border: 1px solid color-mix(in srgb, var(--events-text) 22%, transparent);
-  border-radius: 1rem;
-  background: var(--events-surface);
-  color: var(--events-text);
-  box-shadow: none;
-}
-
-.events-header h1 {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: clamp(1.75rem, 4vw, 2.5rem);
-  line-height: 1.15;
 }
 
 .events-tabs,
@@ -46,7 +12,7 @@
 }
 
 .events-tabs {
-  border-bottom: 1px solid color-mix(in srgb, var(--events-text) 22%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--argo-ink) 22%, transparent);
 }
 
 .events-tabs button {
@@ -56,7 +22,7 @@
 }
 
 .events-tabs button[data-state='active'] {
-  border-bottom-color: #e3a747;
+  border-bottom-color: var(--argo-gold);
   font-weight: 600;
 }
 
@@ -65,15 +31,6 @@
 .events-state {
   display: grid;
   gap: 0.5rem;
-}
-
-.events-page .events-filters :is(select, input),
-.events-page .events-action {
-  padding: 0.375rem 0.625rem;
-  border: 1px solid color-mix(in srgb, var(--events-text) 45%, transparent);
-  border-radius: 0.5rem;
-  background: var(--events-bg);
-  color: var(--events-text);
 }
 
 .events-grid {
@@ -87,21 +44,13 @@
   }
 }
 
-.events-page .events-card {
-  border: 1px solid color-mix(in srgb, var(--events-text) 22%, transparent);
-  border-radius: 1rem;
-  background: var(--events-surface);
-  color: var(--events-text);
-  font-size: 0.95rem;
-}
-
 .events-card-content h2 {
   font: 1.5rem/1.2 Georgia, 'Times New Roman', serif;
   overflow-wrap: anywhere;
 }
 
 .events-meta {
-  color: color-mix(in srgb, var(--events-text) 75%, transparent);
+  color: color-mix(in srgb, var(--argo-ink) 75%, transparent);
 }
 
 .events-page .events-action {
@@ -165,15 +114,7 @@
   gap: 0.375rem;
 }
 
-.events-form :is(input:not([type='checkbox']), select, textarea) {
-  width: 100%;
-  min-inline-size: 0;
-  padding: 0.5rem 0.625rem;
-  border: 1px solid color-mix(in srgb, var(--events-text) 45%, transparent);
-  border-radius: 0.5rem;
-  background: var(--events-bg);
-  color: var(--events-text);
-}
+.events-form :is(input, select, textarea) { width: 100%; }
 
 .events-preset-list {
   display: grid;
@@ -186,9 +127,69 @@
   gap: 0.5rem;
 }
 
-.events-page .events-primary {
-  justify-self: start;
-  border-radius: 0.5rem;
-  background: #f0bc62;
-  color: #102634;
+.event-link, .event-roster li, .events-card-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.event-link .events-card { height: 100%; }
+.events-detail .events-card-content { gap: 1.25rem; font-size: 1rem; }
+.events-detail-fields, .event-roster ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+}
+.event-roster summary { cursor: pointer; }
+.event-roster ul { margin-top: 1rem; }
+.event-roster li, .event-actions, .event-roster .social-avatar {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+.event-roster .social-avatar {
+  justify-content: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--argo-canvas);
+  overflow: hidden;
+}
+.event-roster img { width: 100%; height: 100%; object-fit: cover; }
+.event-actions { flex-wrap: wrap; }
+.events-page .event-remove { margin-inline-start: auto; }
+.events-layout.event-editor { max-width: 48rem; }
+@media (max-width: 36rem) {
+  .event-actions { flex-direction: column; align-items: stretch; }
+  .event-actions .events-action, .event-actions .events-primary {
+    width: 100%;
+    margin: 0;
+  }
+}
+
+.events-detail, .events-card-content, .events-state, .events-form {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.events-heading-row h1 { min-width: 0; }
+.events-filters label { min-width: 0; max-width: 100%; }
+.events-layout .events-meta { color: var(--argo-muted); }
+.event-link { border-radius: 1rem; }
+.event-link:is(:hover, :focus-visible) .events-card {
+  border-color: var(--argo-focus);
+  box-shadow: inset 0 3px var(--argo-sea);
+}
+.events-detail-fields {
+  padding: 1rem;
+  background: var(--argo-canvas);
+  border-radius: .75rem;
+}
+.events-detail-fields dt { font-size: .875rem; color: var(--argo-muted); }
+.event-roster summary, .events-back { min-height: 2.75rem; padding-block: .625rem; }
+.event-roster li { min-width: 0; }
+.event-actions > * { min-width: 0; max-width: 100%; }
+.events-form-row label, .events-form label { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 36rem) {
+  .events-filters label, .event-actions button, .event-actions a { width: 100%; }
+  .events-heading-row { align-items: flex-start; }
+  .events-detail-fields { padding: .75rem; }
 }

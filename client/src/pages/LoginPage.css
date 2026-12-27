@@ -1,42 +1,34 @@
 .sign-in-page {
-  --page-bg: #f5e8cd;
-  --card-bg: #fff9eb;
-  --page-text: #1d3947;
-  --accent: #e3a747;
   --coastline: #987943;
-  --error-text: #953c30;
 
   position: relative;
   isolation: isolate;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   min-height: 100svh;
   padding: 1rem;
-  background: var(--page-bg);
-  color: var(--page-text);
+  background: var(--argo-canvas);
+  color: var(--argo-ink);
 }
 
 @media (prefers-color-scheme: dark) {
   .sign-in-page {
-    --page-bg: #102634;
-    --card-bg: #1d3947;
-    --page-text: #f5e8cd;
-    --accent: #f0bc62;
     --coastline: #678e9e;
-    --error-text: #ffc3b3;
   }
 }
 
 .sign-in-page .sign-in-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
   width: min(100%, 604px);
   min-height: 418px;
   padding: 48px 48px 56px;
-  border: 1px solid color-mix(in srgb, var(--page-text) 30%, transparent);
+  border: 1px solid color-mix(in srgb, var(--argo-ink) 30%, transparent);
   border-radius: 20px;
-  background: var(--card-bg);
-  color: var(--page-text);
+  background: var(--argo-surface);
+  color: var(--argo-ink);
   box-shadow: none;
   text-align: center;
   font-family: Georgia, "Times New Roman", serif;
@@ -54,7 +46,7 @@
   height: 5px;
   margin: 18px auto 40px;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--argo-gold);
 }
 
 .sign-in-card h1 {
@@ -71,7 +63,7 @@
 
 .sign-in-error {
   margin: 1rem 0 0;
-  color: var(--error-text);
+  color: var(--argo-danger);
   font: 0.875rem/1.5 system-ui, sans-serif;
 }
 
@@ -115,4 +107,9 @@
     margin-bottom: 28px;
     font-size: clamp(30px, 8.5vw, 48px);
   }
+}
+
+@media (max-width: 22rem) {
+  .sign-in-page { padding: .5rem; }
+  .sign-in-page .sign-in-card { padding-inline: .5rem; }
 }

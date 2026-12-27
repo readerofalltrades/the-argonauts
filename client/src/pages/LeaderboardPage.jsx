@@ -113,7 +113,7 @@ export default function LeaderboardPage() {
                   onChange={(event) => setNextName(event.target.value)}
                 />
               </label>
-              <button type="submit" className="social-button" disabled={closeSeason.isPending}>
+              <button type="submit" className="social-button action-danger" disabled={closeSeason.isPending}>
                 Close season
               </button>
             </form>

@@ -1,0 +1,210 @@
+/* Shared colors, typography and interaction states. Page styles own their layouts. */
+:root {
+  color-scheme: light;
+  --argo-canvas: #f5e8cd;
+  --argo-surface: #fff9eb;
+  --argo-ink: #1d3947;
+  --argo-muted: #485f69;
+  --argo-gold: #e3a747;
+  --argo-sea: #347d6d;
+  --argo-danger: #96392e;
+  --argo-focus: #095a60;
+  --argo-serif: Georgia, 'Times New Roman', serif;
+  --argo-width: 72rem;
+  --argo-gap: clamp(1rem, 2vw, 1.5rem);
+  --argo-inset: clamp(1rem, 2.5vw, 1.75rem);
+  --argo-line: color-mix(in srgb, var(--argo-ink) 22%, transparent);
+  --argo-control: color-mix(in srgb, var(--argo-ink) 52%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --argo-canvas: #102634;
+    --argo-surface: #1d3947;
+    --argo-ink: #f5e8cd;
+    --argo-muted: #bbccd1;
+    --argo-gold: #f0bc62;
+    --argo-sea: #75c5ad;
+    --argo-danger: #ffad98;
+    --argo-focus: #94e1d1;
+  }
+}
+
+body {
+  background: var(--argo-canvas);
+  color: var(--argo-ink);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+:is(.profile-page, .events-page, .calendar-page, .timer-page, .social-page) {
+  min-height: 100svh;
+  padding: clamp(.75rem, 3vw, 2.5rem);
+  overflow-wrap: anywhere;
+}
+
+:is(.signed-in-topbar, .social-panel, .app-message > div, [data-slot="card"]) {
+  min-width: 0;
+  background: var(--argo-surface);
+  color: var(--argo-ink);
+  border: 1px solid var(--argo-line);
+  border-radius: 1rem;
+  box-shadow: 0 3px 10px rgb(12 35 46 / 5%);
+}
+
+.signed-in-topbar { border-bottom: 3px solid var(--argo-gold); }
+[data-slot="card"] { font-size: .95rem; line-height: 1.5; }
+:is(.timer-page, .events-page, .calendar-page) [data-slot="card"] { padding-block: 0; }
+:is(.timer-card, .events-card, .events-header, .calendar-header) [data-slot="card-content"],
+.social-panel, .profile-page :is(.profile-header-content, .profile-panel-content) {
+  padding: var(--argo-inset);
+}
+
+:is(.events-layout, .social-layout, .profile-layout, .calendar-layout, .timer-layout) h1 {
+  font: 400 clamp(1.75rem, 4vw, 2.5rem)/1.15 var(--argo-serif);
+  letter-spacing: -.015em;
+}
+
+:is(.events-layout, .social-layout, .profile-layout, .calendar-layout, .timer-layout) h2 {
+  font: 400 clamp(1.25rem, 2.5vw, 1.5rem)/1.2 var(--argo-serif);
+}
+
+:is(.events-meta, .timer-muted, .timer-field small, .calendar-title-row small) {
+  font-size: .9rem;
+  color: var(--argo-muted);
+}
+
+:is(.profile-tab-list, .events-tabs) { gap: 0 1.25rem; }
+:is(.profile-tab-list, .events-tabs) button {
+  padding: .625rem 0;
+  min-height: 2.75rem;
+  color: var(--argo-muted);
+  font: 400 clamp(1.125rem, 3vw, 1.375rem)/1.2 var(--argo-serif);
+}
+:is(.profile-tab-list, .events-tabs) button:is(:hover, [data-state="active"]) {
+  color: var(--argo-ink);
+}
+:is(.profile-tab-list, .events-tabs) button[data-state="active"] {
+  border-color: var(--argo-gold);
+}
+
+:where(input, textarea, select, label, fieldset, form, [data-slot="card-content"]) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+#root :is(input:not([type="checkbox"]), select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  padding: .55rem .75rem;
+  min-height: 2.75rem;
+  font-family: system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.4;
+  font-weight: 400;
+  border: 1px solid var(--argo-control);
+  border-radius: .5rem;
+  background: var(--argo-surface);
+  color: var(--argo-ink);
+}
+
+#root textarea { resize: vertical; }
+#root input[type="checkbox"] { accent-color: var(--argo-focus); width: 1.125rem; height: 1.125rem; }
+#root :is(input, select, textarea)::placeholder { color: var(--argo-muted); opacity: 1; }
+#root :is(input, select, textarea):is([aria-invalid="true"], :user-invalid) { border-color: var(--argo-danger); }
+#root :is(button, select, summary, input[type="checkbox"]) { cursor: pointer; }
+#root :is(button, input, select, textarea):disabled { opacity: .6; cursor: not-allowed; }
+
+#root :is([data-slot="button"], .social-button, :where(.calendar-modal, .app-message) button) {
+  height: auto;
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding: .55rem .875rem;
+  font: 600 .9rem/1.35 system-ui, sans-serif;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  border: 1px solid var(--argo-control);
+  border-radius: .55rem;
+  color: var(--argo-ink);
+  background: var(--argo-surface);
+}
+#root [data-variant="ghost"] { background: transparent; border-color: transparent; }
+#root .timer-add { border-style: dashed; }
+#root :is(.calendar-primary, .events-primary, .timer-primary, .social-primary, .calendar-controls [aria-pressed="true"]) {
+  color: #102634;
+  background: var(--argo-gold);
+  border-color: var(--argo-gold);
+}
+#root :is(.timer-delete-link, .event-remove, .action-remove) {
+  color: var(--argo-danger);
+  border-color: currentColor;
+}
+#root :is(.timer-danger, [data-variant="destructive"], .calendar-delete-button, .action-danger) {
+  color: white;
+  background: #96392e;
+  border-color: #96392e;
+}
+
+#root :is([data-slot="button"], .social-button, :where(.calendar-modal, .app-message) button):enabled:hover,
+#root a[data-slot="button"]:hover {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+#root :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--argo-focus);
+  outline-offset: 2px;
+}
+#root :is(.calendar-item-trigger, .calendar-date-cell, .calendar-scroll,
+  .profile-hourly-scroll, .profile-heatmap-scroll):focus-visible { outline-offset: -3px; }
+
+.app-message {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: 1rem;
+  text-align: center;
+}
+.app-message > div { padding: var(--argo-inset); }
+.app-message button, [role="alert"] + button { margin-top: .75rem; }
+
+#root :is([role="status"], [role="alert"], .empty-state, .profile-journal-state, .social-muted) {
+  padding: .875rem 1rem;
+  border-radius: .625rem;
+  font: 400 .9375rem/1.5 system-ui, sans-serif;
+  color: var(--argo-ink);
+  background: color-mix(in srgb, var(--argo-sea) 9%, var(--argo-surface));
+  border-inline-start: 4px solid var(--argo-sea);
+  overflow-wrap: anywhere;
+}
+#root [role="alert"] {
+  color: var(--argo-danger);
+  background: color-mix(in srgb, var(--argo-danger) 6%, var(--argo-surface));
+  border-color: currentColor;
+}
+#root :is(.empty-state, .social-muted) {
+  color: var(--argo-muted);
+  background: var(--argo-surface);
+  border: 1px dashed var(--argo-control);
+}
+
+:is(.event-phase, .round-status, .timer-phase) {
+  display: inline-flex;
+  padding: .2rem .65rem;
+  border-radius: 999px;
+  font-size: .8125rem;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--argo-ink);
+  background: color-mix(in srgb, var(--argo-gold) 24%, var(--argo-surface));
+}
+:is([data-phase="ongoing"], [data-phase="completed"], .timer-dial-break .timer-phase) {
+  background: color-mix(in srgb, var(--argo-sea) 20%, var(--argo-surface));
+}
+:is([data-phase="draft"], [data-phase="ended"], [data-phase="archived"], [data-phase="ended_early"]) {
+  background: color-mix(in srgb, var(--argo-ink) 10%, var(--argo-surface));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #root :is([data-slot="button"], .timer-ring-progress) { transition: none; }
+}

@@ -10,7 +10,7 @@ export default function LoginPage() {
   const { user, isLoading, loginWithGoogle } = useAuth();
   const [error, setError] = useState(null);
 
-  if (isLoading) return null;
+  if (isLoading) return <main className="app-message"><p role="status">Loading…</p></main>;
   if (user) return <Navigate to="/" replace />;
 
   async function handleSuccess(response) {

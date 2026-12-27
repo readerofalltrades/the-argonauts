@@ -7,7 +7,7 @@ const sessionStatus = {
   ended_early: 'Ended early',
 };
 
-export default function ProfileJournal({ userId }) {
+export default function ProfileJournal({ userId, zone }) {
   const [status, setStatus] = useState('all');
   const [limit, setLimit] = useState(10);
 
@@ -16,6 +16,10 @@ export default function ProfileJournal({ userId }) {
     queryFn: () => api.get(`/profile/journal?status=${status}&limit=${limit}`),
     placeholderData: keepPreviousData,
     retry: false,
+  });
+
+  const startFormat = new Intl.DateTimeFormat(undefined, {
+    timeZone: zone, dateStyle: 'medium', timeStyle: 'short',
   });
 
   const filter = (
@@ -58,7 +62,7 @@ export default function ProfileJournal({ userId }) {
     return (
       <>
         {filter}
-        <p className="profile-journal-state">No sessions yet.</p>
+        <p className="empty-state">No sessions yet.</p>
       </>
     );
   }
@@ -74,12 +78,16 @@ export default function ProfileJournal({ userId }) {
               <p>
                 {session.sessionName ?? 'Session'}
                 {' · '}
-                {sessionStatus[session.status] ?? session.status}
+                Round {session.roundNumber} of {session.roundTotal}
+                {' · '}
+                <span className="round-status" data-phase={session.status}>
+                  {sessionStatus[session.status] ?? session.status}
+                </span>
               </p>
             </div>
 
             <div>
-              <time dateTime={session.localDate}>{session.localDate}</time>
+              <time dateTime={session.startedAt}>{startFormat.format(new Date(session.startedAt))}</time>
               {session.elapsedSeconds != null && (
                 <p>
                   {session.elapsedSeconds < 60

@@ -1,3 +1,4 @@
+import { calendarBoundary } from '../services/calendarRules.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.js';
@@ -75,7 +76,21 @@ calendarRoutes.get('/items', requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'invalid_range' });
   }
 
-  const items = await findCalendarItems(req.user.user_id, from, to);
+  const zone = req.user.time_zone;
+  const items = await findCalendarItems(req.user.user_id,
+    calendarBoundary(from, zone), calendarBoundary(to, zone));
+  res.json({ items });
+});
+
+// Arbitrary duration previews return only intersecting intervals, never point markers.
+calendarRoutes.get('/overlaps', requireAuth, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const parsed = z.object({ start: utcTimestamp, end: utcTimestamp }).safeParse(req.query);
+  if (!parsed.success || Date.parse(parsed.data.start) >= Date.parse(parsed.data.end)) {
+    return res.status(400).json({ error: 'invalid_range' });
+  }
+  const items = await findCalendarItems(req.user.user_id,
+    new Date(parsed.data.start), new Date(parsed.data.end), true);
   res.json({ items });
 });
 

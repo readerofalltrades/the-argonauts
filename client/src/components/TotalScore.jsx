@@ -1,15 +1,29 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
-const numberFormat = new Intl.NumberFormat();
+const numbers = new Intl.NumberFormat();
 
-// The member's total score: the one progress number they see. To show EXP instead, change it here.
-export default function TotalScore({ userId }) {
-  const { data } = useQuery({
+export default function TotalScore({ userId, zone }) {
+  const { data, isError, refetch } = useQuery({
     queryKey: ['profile', 'score', userId],
     queryFn: () => api.get('/profile/score'),
     retry: false,
   });
 
-  return <>Score {data ? numberFormat.format(data.score) : '—'}</>;
+  if (!data && isError) {
+    return <button className="profile-journal-retry" onClick={() => refetch()}>Retry profile details</button>;
+  }
+
+  const since = data && new Intl.DateTimeFormat(undefined, {
+    timeZone: zone, dateStyle: 'medium',
+  }).format(new Date(data.memberSince));
+
+  return (
+    <dl className="profile-facts" aria-busy={!data}>
+      <div><dt>Total score</dt><dd>{data ? numbers.format(data.score) : '—'}</dd></div>
+      <div><dt>Season rank</dt><dd>{!data ? '—' : data.seasonRank == null ? 'Unranked' : '#' + numbers.format(data.seasonRank)}</dd></div>
+      <div><dt>Friends</dt><dd>{data ? numbers.format(data.friendCount) : '—'}</dd></div>
+      <div><dt>Member since</dt><dd>{data ? <time dateTime={data.memberSince}>{since}</time> : '—'}</dd></div>
+    </dl>
+  );
 }

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useAuth } from '@/auth/authContext';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import './ProfilePage.css';
 import ProfileJournal from './ProfileJournal.jsx';
@@ -10,7 +9,6 @@ import { Tabs } from 'radix-ui';
 import ProfileStatistics from './ProfileStatistics.jsx';
 import SignedInNav from '@/components/SignedInNav';
 import TotalScore from '@/components/TotalScore';
-import { Link } from 'react-router';
 
 export default function ProfilePage() {
   const { user } = useAuth();
@@ -27,10 +25,10 @@ export default function ProfilePage() {
   const showAvatar = user.avatarUrl && user.avatarUrl !== failedAvatarUrl;
 
   return (
-    <main className="profile-page">
+    <div className="profile-page">
       <SignedInNav />
 
-      <div className="profile-layout">
+      <main className="profile-layout">
         <Card className="profile-header">
           <CardContent className="profile-header-content">
             <div className="profile-identity">
@@ -48,13 +46,11 @@ export default function ProfilePage() {
 
               <div className="profile-identity-text">
                 <h1>{user.displayName}</h1>
-                <p><TotalScore userId={user.id} /></p>
+                <p>Time zone · {user.timeZone}</p>
               </div>
             </div>
 
-            <Button asChild className="profile-browse">
-              <Link to="/events">Browse events</Link>
-            </Button>
+            <TotalScore userId={user.id} zone={user.timeZone} />
           </CardContent>
         </Card>
         <section className="profile-overview" aria-label="Activity overview">
@@ -85,7 +81,7 @@ export default function ProfilePage() {
               </Tabs.List>
 
               <Tabs.Content value="journal">
-                <ProfileJournal userId={user.id} />
+                <ProfileJournal userId={user.id} zone={user.timeZone} />
               </Tabs.Content>
 
               <Tabs.Content value="statistics">
@@ -94,7 +90,7 @@ export default function ProfilePage() {
             </Tabs.Root>
           </CardContent>
         </Card>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

@@ -48,12 +48,22 @@ async function findRanked(source, params, userId, friendsOnly) {
   return rows.map((row) => ({ ...row, points: Number(row.points) }));
 }
 
-export function findSeasonStandings(seasonId, userId, friendsOnly) {
-  const source = `
-    SELECT user_id, points, RANK() OVER (ORDER BY points DESC) AS position
-    FROM (${LIVE_SCORES} AND season_id = ? GROUP BY user_id) AS totals`;
+const seasonRanks = (seasonSql) => `
+  SELECT user_id, points, RANK() OVER (ORDER BY points DESC) AS position
+  FROM (${LIVE_SCORES} AND season_id = ${seasonSql} GROUP BY user_id) AS totals`;
 
-  return findRanked(source, [seasonId], userId, friendsOnly);
+export function findSeasonStandings(seasonId, userId, friendsOnly) {
+  return findRanked(seasonRanks('?'), [seasonId], userId, friendsOnly);
+}
+
+// Filter after ranking, without the public leaderboard's 100-member limit.
+export async function findCurrentRank(userId) {
+  const [[row]] = await pool.query(
+    `SELECT position FROM (${seasonRanks("(SELECT season_id FROM Season WHERE status = 'active')")}) AS ranked
+     WHERE user_id = ?`,
+    [userId],
+  );
+  return row ? Number(row.position) : null;
 }
 
 export function findAllTimeStandings(userId, friendsOnly) {

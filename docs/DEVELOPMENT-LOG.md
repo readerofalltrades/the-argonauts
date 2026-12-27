@@ -2,9 +2,9 @@
 
 Alpha 0.0
 
-30 October – 16 December 2026 · [Current project guide](PROJECT.md) · [Database changes](design/database/SCHEMA.md)
+30 October – 28 December 2026 · [Current project guide](PROJECT.md) · [Database changes](design/database/SCHEMA.md)
 
-Entries describe the decisions in effect at the time. For the current rules, see [Design decisions](design/DESIGN-DECISIONS.md). Entries 1–122 cover kickoff through Events. The dated note records the social features between handoffs. Entries 123–164 follow Sudip’s work through PR #9. Entry 165 describes a separate local branch.
+Entries describe the decisions in effect at the time. For the current rules, see [Design decisions](design/DESIGN-DECISIONS.md). Entries 1–122 cover kickoff through Events. The dated note records the social features between handoffs. Entries 123–164 follow Sudip’s work through PR #9. Entry 165 describes a separate local branch. Entries 166–168 record later changes. See [integration through M5](#integration-through-m5) for the current snapshot.
 
 ## Project kickoff
 
@@ -461,10 +461,29 @@ Commit `755e707` on `feature/streaks`, with migration `010_streaks.sql`.
 
 Sudip records the PR #9 merge at `a97cdf4`. The reviewed source includes migrations 001–010, the 29 rule tests, Friends, Leaderboard, study plans, repeated sessions, pauses, scoring and streaks. It still contains the unused `HomePage.jsx`, the seed value for `scoring.k` and the earlier general-event comment in the leaderboard repository. Entry 165 does not establish a merge of those changes.
 
-The team still needs to settle EXP, levels, score corrections and event scoring policy. The [project checklist](PROJECT.md#remaining-work) tracks the decisions.
+At that point EXP, levels, score corrections and event scoring policy remained open. The [project checklist](PROJECT.md#remaining-work) tracks the decisions.
+
+## Integration through M5
+
+**26–28 December 2026** · The following entries describe the work verified against the integrated source. [Verification](PROJECT.md#verification-record) distinguishes offline results from the remaining live checks.
+
+169. **Isolated the demonstration history.** The 90-day generator exercises 25 profiles and two seasons. A separate MySQL volume protects normal account history. The fixed preview produced 2,006 rounds. The reported demo load produced 2,009 at a different reference time.
+
+170. **M1 · Event access.** Kishan’s Events now validates personal goals, restricts participant lists and shows each member their own progress. Migration 012 separates member totals from timer eligibility so a roster never exposes someone else’s work.
+
+171. **M2 · Joined event timers.** Extended Sudip’s session flow to joined general events so members can use their own presets under the existing pause, streak and reward rules. The deadline scan settles unfinished work. Migration 013 preserves history after Journal deletion and identifies open runs for event controls.
+
+172. **M3 · Calendar.** Kishan’s Calendar uses the saved time zone, previews private conflicts and shows dismissible reminders. Migration 014 resolves linked schedules at read time. A personal plan marks its deadline so its entire planning window does not occupy the calendar.
+
+173. **M4 · Profile and Statistics.** Added four ranges, event shares and activity breakdowns. Nabil’s Journal shows the round and local start so repeated work is identifiable. The profile counts accepted friends and reuses global rank before the list limit so it agrees with standings.
+
+174. **M5 · Interface.** Aligned light and dark screens, navigation, controls and responsive layouts. Session state, invitations and ranking rules retain their existing service behavior.
+
+175. **M7 · Documentation.** Updated the feature guides, schema, API, setup and data records against the integrated M5 source. M6 remains on hold. Logged session blocks in Calendar are committed for Beta. The faculty report is a separate deliverable.
 
 ## Sources
 
 - Kishan’s original CSE370 project specification, build log and repository documentation through phase 26.
 - Sudip Saha’s initial timer handoff at `6c4232b` and his development log for 15–16 December, including the PR #8 and PR #9 notes.
 - The route, component, repository, test and migration files present on 16 December. Merge dates and commit identifiers come from the team’s records.
+- Integrated 28 December snapshot, migrations 012–014, offline checks and the team’s 26 December import record.

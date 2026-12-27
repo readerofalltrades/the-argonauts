@@ -2,11 +2,13 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.js';
 import {
+  countAcceptedFriends,
   findDailyActivity,
   findRecentSessions,
   findStatisticsSummary,
   findStatisticsBreakdowns,
 } from '../repositories/profileRepository.js';
+import { findCurrentRank } from '../repositories/leaderboardRepository.js';
 import { findTotalScore } from '../repositories/scoreRepository.js';
 import { updateTimeZone } from '../repositories/userRepository.js';
 import { closeExpiredSession } from '../services/sessionService.js';
@@ -52,12 +54,16 @@ profileRoutes.get('/heatmap', requireAuth, async (req, res) => {
   res.json({ today, days });
 });
 
-// The only score a member sees: their total. Scores per session are never sent to the browser.
+// Private header aggregates. No per-session scores or other members’ details.
 profileRoutes.get('/score', requireAuth, async (req, res) => {
   res.set('Cache-Control', 'no-store');
 
-  await closeExpiredSession(req.user.user_id);
-  res.json({ score: await findTotalScore(req.user.user_id) });
+  const { user_id: userId, created_at: memberSince } = req.user;
+  await closeExpiredSession(userId);
+  const [score, seasonRank, friendCount] = await Promise.all([
+    findTotalScore(userId), findCurrentRank(userId), countAcceptedFriends(userId),
+  ]);
+  res.json({ score, seasonRank, friendCount, memberSince });
 });
 
 profileRoutes.get('/streak', requireAuth, async (req, res) => {
@@ -72,11 +78,11 @@ profileRoutes.get('/statistics', requireAuth, async (req, res) => {
 
   const range = req.query.days ?? '30';
 
-  if (range !== '30' && range !== '90') {
+  if (!['7', '30', '90', 'all'].includes(range)) {
     return res.status(400).json({ error: 'invalid_range' });
   }
 
-  const days = Number(range);
+  const days = range === 'all' ? range : Number(range);
   const userId = req.user.user_id;
   const today = todayFor(req.user);
 

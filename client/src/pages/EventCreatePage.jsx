@@ -1,3 +1,4 @@
+import { localInput, instant } from '@/lib/calendarTime';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -8,17 +9,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { api } from '@/lib/api';
 import './EventsPage.css';
 
-const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
-
-function toDhakaInputValue(timestamp) {
-  if (!timestamp) return '';
-
-  return new Date(Date.parse(timestamp) + DHAKA_OFFSET_MS)
-    .toISOString()
-    .slice(0, 16);
-}
-
-function EventForm({ options, userId, existingEvent }) {
+function EventForm({ options, userId, existingEvent, zone }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [eventType, setEventType] = useState(
@@ -27,14 +18,10 @@ function EventForm({ options, userId, existingEvent }) {
   const [formError, setFormError] = useState('');
 
   const isGeneral = eventType === 'general';
-  const durationPresets = Object.entries(options.durationPresets);
   // A new plan starts now unless the member picks a later start.
   const [openedAt] = useState(() => new Date().toISOString());
-  const initialStart = toDhakaInputValue(existingEvent?.startAt ?? openedAt);
-  const initialEnd = toDhakaInputValue(existingEvent?.endAt);
-  const initialDurationKeys = new Set(
-    existingEvent?.scoring?.options?.map(({ key }) => key) ?? [],
-  );
+  const initialStart = localInput(existingEvent?.startAt ?? openedAt, zone);
+  const initialEnd = localInput(existingEvent?.endAt, zone);
 
   const save = useMutation({
     mutationFn: (body) =>
@@ -47,6 +34,7 @@ function EventForm({ options, userId, existingEvent }) {
         queryKey: ['events', 'detail', userId, eventId],
       });
       void queryClient.invalidateQueries({ queryKey: ['calendar'] });
+      void queryClient.invalidateQueries({ queryKey: ['timer'] });
       navigate(`/events/${eventId}`, { replace: true });
     },
   });
@@ -58,31 +46,22 @@ function EventForm({ options, userId, existingEvent }) {
 
     const fields = new FormData(event.currentTarget);
     const details = {
-      title: fields.get('title'),
+      title: fields.get('title').trim(),
       objective: fields.get('objective'),
     };
 
+    if (!details.title) {
+      setFormError('Enter a title.');
+      return;
+    }
     const startValue = fields.get('startAt');
     const endValue = fields.get('endAt');
 
-    const start = new Date(
-      existingEvent && startValue === initialStart
-        ? existingEvent.startAt
-        : `${startValue}+06:00`,
-    );
-    const end = endValue
-      ? new Date(
-          existingEvent && endValue === initialEnd
-            ? existingEvent.endAt
-            : `${endValue}+06:00`,
-        )
-      : null;
+    const start = new Date(instant(startValue, zone, existingEvent?.startAt));
+    const end = new Date(instant(endValue, zone, existingEvent?.endAt));
 
-    if (
-      !Number.isFinite(start.getTime()) ||
-      (end && (!Number.isFinite(end.getTime()) || end <= start))
-    ) {
-      setFormError('Enter a valid start time and an end time after it.');
+    if (!Number.isFinite(+start) || !Number.isFinite(+end) || end <= start) {
+      setFormError('Choose valid local times with the end after the start. Check for a daylight saving gap.');
       return;
     }
 
@@ -99,35 +78,24 @@ function EventForm({ options, userId, existingEvent }) {
     };
 
     if (isGeneral) {
-      const durationKeys = fields.getAll('durationKeys');
-
-      if (durationKeys.length === 0) {
-        setFormError('Choose at least one duration preset.');
+      save.mutate({ ...body, status: fields.get('status') ?? 'active' });
+    } else {
+      const goalMinutes = Number(fields.get('goalHours')) * 60 + Number(fields.get('goalMinutes'));
+      if (!Number.isInteger(goalMinutes) || goalMinutes < 1 || goalMinutes > 60000) {
+        setFormError('Choose a goal between 1 minute and 1,000 hours.');
         return;
       }
-
-      const breakMinutes = fields.get('breakMinutes');
-      const maxSessionsPerDay = fields.get('maxSessionsPerDay');
-
-      save.mutate({
-        ...body,
-        durationKeys,
-        status: fields.get('status'),
-        breakMinutes: breakMinutes === '' ? null : Number(breakMinutes),
-        maxSessionsPerDay:
-          maxSessionsPerDay === '' ? null : Number(maxSessionsPerDay),
-      });
-    } else {
-      save.mutate({
-        ...body,
-        goalMinutes: Math.round(Number(fields.get('goalHours')) * 60),
-      });
+      save.mutate({ ...body, goalMinutes });
     }
   }
 
   const requestError = save.error?.body;
   const errorMessage =
     formError ||
+    (requestError?.error === 'run_in_progress' && 'Wait for the last run to finish before extending this event.') ||
+    (requestError?.error === 'start_locked' && 'The start time cannot change after work begins.') ||
+    (requestError?.error === 'deadline_locked' && 'You can only extend this deadline after work begins.') ||
+    (requestError?.error === 'already_published' && 'Published events cannot return to draft.') ||
     (requestError?.error === 'insufficient_exp' &&
       `You need ${requestError.minExp} EXP to create a personal event.`) ||
     requestError?.issues?.[0]?.message ||
@@ -157,6 +125,7 @@ function EventForm({ options, userId, existingEvent }) {
           Title
           <input
             name="title"
+            placeholder={isGeneral ? "Finals study week" : "Finish the project report"}
             required
             maxLength={150}
             defaultValue={existingEvent?.title ?? ''}
@@ -167,14 +136,16 @@ function EventForm({ options, userId, existingEvent }) {
           Objective (optional)
           <textarea
             name="objective"
+            placeholder="What do you want to accomplish?"
             rows={3}
             defaultValue={existingEvent?.objective ?? ''}
           />
         </label>
 
+        <p className="events-meta">Time zone · {zone}</p>
         <div className="events-form-row">
           <label>
-            Starts (Dhaka)
+            Starts
             <input
               name="startAt"
               type="datetime-local"
@@ -184,92 +155,54 @@ function EventForm({ options, userId, existingEvent }) {
           </label>
 
           <label>
-            {isGeneral ? 'Ends (Dhaka, optional)' : 'Deadline (Dhaka)'}
+            {isGeneral ? 'Ends' : 'Deadline'}
             <input
               name="endAt"
               type="datetime-local"
-              required={!isGeneral}
+              required
               defaultValue={initialEnd}
             />
           </label>
         </div>
 
-        {isGeneral ? (
-          <>
-            <fieldset className="events-preset-list">
-              <legend>Duration presets</legend>
-              {durationPresets.map(([key, preset]) => (
-                <label key={key}>
-                  <input
-                    name="durationKeys"
-                    type="checkbox"
-                    value={key}
-                    defaultChecked={initialDurationKeys.has(key)}
-                  />
-                  {preset.minutes} min · {preset.points} base points
-                </label>
-              ))}
-            </fieldset>
-
-            <div className="events-form-row">
-              <label>
-                Break minutes (optional)
-                <input
-                  name="breakMinutes"
-                  type="number"
-                  min={0}
-                  step={1}
-                  defaultValue={existingEvent?.rules?.break_minutes ?? ''}
-                />
-              </label>
-
-              <label>
-                Daily session limit (optional)
-                <input
-                  name="maxSessionsPerDay"
-                  type="number"
-                  min={1}
-                  step={1}
-                  defaultValue={existingEvent?.rules?.max_sessions_per_day ?? ''}
-                />
-              </label>
-            </div>
-
-            <label>
-              Status
-              <select
-                name="status"
-                defaultValue={existingEvent?.status === 'draft' ? 'draft' : 'active'}
-              >
-                <option value="active">Publish</option>
-                <option value="draft">Save as draft</option>
-              </select>
-            </label>
-          </>
-        ) : (
+        {isGeneral && (!existingEvent || existingEvent.status === 'draft') && (
           <label>
-            Goal (hours of work)
-            <input
-              name="goalHours"
-              type="number"
-              inputMode="decimal"
-              required
-              min={0.25}
-              max={1000}
-              step="any"
-              placeholder="e.g. 3"
-              defaultValue={
-                existingEvent?.goalMinutes ? +(existingEvent.goalMinutes / 60).toFixed(2) : ''
-              }
-            />
+            Status
+            <select name="status" defaultValue={existingEvent ? 'draft' : 'active'}>
+              <option value="active">Publish</option>
+              <option value="draft">Save as draft</option>
+            </select>
           </label>
         )}
 
+        {!isGeneral && (
+          <div className="events-form-row">
+            <label>
+              Goal hours
+              <input name="goalHours" type="number" min="0" max="1000" step="1"
+                defaultValue={Math.floor((existingEvent?.goalMinutes ?? 0) / 60)} />
+            </label>
+            <label>
+              Goal minutes
+              <input name="goalMinutes" type="number" min="0" max="59" step="1"
+                defaultValue={(existingEvent?.goalMinutes ?? 0) % 60} />
+            </label>
+          </div>
+        )}
+
+        <p className="events-meta">{isGeneral
+          ? 'Members choose their own timers. Publishing is permanent. After work begins, you can only extend the schedule.'
+          : 'Set a work goal between 1 minute and 1,000 hours. You can keep working past your goal until the deadline.'}</p>
         {errorMessage && <p role="alert">{errorMessage}</p>}
 
+        <div className="event-actions">
         <Button type="submit" className="events-primary">
           {save.isPending ? 'Saving…' : existingEvent ? 'Save changes' : 'Create event'}
         </Button>
+        <Button asChild variant="outline" className="events-action">
+          <Link to={existingEvent ? `/events/${existingEvent.eventId}` : '/events'}>Cancel</Link>
+        </Button>
+        </div>
       </fieldset>
     </form>
   );
@@ -316,7 +249,7 @@ export default function EventCreatePage({ mode = 'create' }) {
     <div className="events-page">
       <SignedInNav />
 
-      <main className="events-layout events-detail">
+      <main className="events-layout events-detail event-editor">
         <Link className="events-back" to={isEditing ? `/events/${eventId}` : '/events'}>
           {isEditing ? '← Back to event' : '← Back to Events'}
         </Link>
@@ -348,7 +281,8 @@ export default function EventCreatePage({ mode = 'create' }) {
             {!isPending && !isError && (
               canSubmit ? (
                 <EventForm
-                  key={isEditing ? eventId : user.id}
+                  zone={user.timeZone}
+                  key={(isEditing ? eventId : user.id) + user.timeZone}
                   options={options}
                   userId={user.id}
                   existingEvent={existingEvent}

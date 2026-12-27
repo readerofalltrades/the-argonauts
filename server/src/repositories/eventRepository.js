@@ -1,3 +1,5 @@
+import { lockUserPresets } from './timerPresetRepository.js';
+import { generalEditError } from '../services/eventRules.js';
 import { pool } from '../db/pool.js';
 import { TIMER_EVENT_ID, getConfigValue } from './configRepository.js';
 import { withTransaction } from '../db/withTransaction.js';
@@ -12,6 +14,7 @@ const visibleEventsQuery = `
     g.goal_minutes AS goalMinutes,
     COALESCE(w.logged_seconds, 0) AS loggedSeconds,
     COALESCE(w.session_count, 0) AS sessionCount,
+    COALESCE(w.completed_count, 0) AS completedSessionCount,
     e.status,
     e.phase,
     e.start_at AS startAt,
@@ -19,25 +22,21 @@ const visibleEventsQuery = `
     e.creator_name AS creatorName,
     e.participant_count AS participantCount,
     (e.creator_user_id = CAST(? AS UNSIGNED)) AS isCreator,
-    (p.user_id IS NOT NULL) AS isJoined
+    (COALESCE(p.participation_status = 'joined', 0)) AS isJoined
   FROM v_event_list e
   JOIN \`Event\` g ON g.event_id = e.event_id
-  LEFT JOIN (
-    SELECT event_id, SUM(elapsed_seconds) AS logged_seconds, COUNT(elapsed_seconds) AS session_count
-    FROM v_session_facts
-    WHERE user_id = CAST(? AS UNSIGNED)
-    GROUP BY event_id
-  ) w ON w.event_id = e.event_id
+  LEFT JOIN v_member_event_work w
+    ON w.event_id = e.event_id AND w.user_id = CAST(? AS UNSIGNED)
   LEFT JOIN \`EventParticipant\` p
     ON p.event_id = e.event_id
     AND p.user_id = CAST(? AS UNSIGNED)
-    AND p.participation_status = 'joined'
   WHERE NOT (e.event_id <=> ${TIMER_EVENT_ID}) AND (
     e.creator_user_id = CAST(? AS UNSIGNED)
     OR (
       e.event_type = 'general'
-      AND CAST(e.phase AS BINARY) IN (
-        _binary'upcoming', _binary'ongoing', _binary'ended'
+      AND (
+        CAST(e.phase AS BINARY) IN (_binary'upcoming', _binary'ongoing', _binary'ended')
+        OR (CAST(e.phase AS BINARY) = _binary'archived' AND p.user_id IS NOT NULL)
       )
     )
   )
@@ -49,6 +48,7 @@ function toEvent(row) {
     participantCount: Number(row.participantCount),
     loggedSeconds: Number(row.loggedSeconds),
     sessionCount: Number(row.sessionCount),
+    completedSessionCount: Number(row.completedSessionCount),
     isCreator: Boolean(row.isCreator),
     isJoined: Boolean(row.isJoined),
   };
@@ -61,9 +61,15 @@ export async function findVisibleEvents(userId) {
        CASE CAST(e.phase AS BINARY)
          WHEN _binary'ongoing' THEN 0
          WHEN _binary'upcoming' THEN 1
-         ELSE 2
+         WHEN _binary'ended' THEN 2
+         WHEN _binary'draft' THEN 3
+         ELSE 4
        END,
-       e.start_at,
+       CASE WHEN CAST(e.phase AS BINARY) = _binary'ongoing' THEN e.end_at IS NULL END,
+       CASE WHEN CAST(e.phase AS BINARY) = _binary'ongoing' THEN e.end_at END,
+       CASE WHEN CAST(e.phase AS BINARY) = _binary'upcoming' THEN e.start_at END,
+       CASE WHEN CAST(e.phase AS BINARY) = _binary'ended' THEN COALESCE(e.end_at, e.updated_at) END DESC,
+       e.created_at DESC,
        e.event_id`,
     [userId, userId, userId, userId],
   );
@@ -71,17 +77,37 @@ export async function findVisibleEvents(userId) {
   return rows.map(toEvent);
 }
 
-// The member's own events that are open right now: what a timer session can be logged for.
 export async function findOngoingPlans(userId, conn = pool) {
   const [rows] = await conn.execute(
-    `${visibleEventsQuery}
-       AND e.event_type = 'personal'
-       AND CAST(e.phase AS BINARY) = _binary'ongoing'
-     ORDER BY e.end_at, e.event_id`,
-    [userId, userId, userId, userId],
+    `SELECT CAST(event_id AS CHAR) AS eventId, title, event_type AS eventType, end_at AS deadline
+     FROM v_timer_eligible_events
+     WHERE user_id = CAST(? AS UNSIGNED)
+     ORDER BY end_at, event_id`,
+    [userId],
   );
+  return rows;
+}
 
-  return rows.map(toEvent);
+// One query checks access and returns only current members' public fields.
+// LEFT JOIN distinguishes an empty organizer list from a hidden event.
+export async function findEventParticipants(userId, eventId) {
+  const [rows] = await pool.execute(
+    `SELECT u.display_name AS displayName, u.avatar_url AS avatarUrl
+     FROM v_event_list e
+     LEFT JOIN EventParticipant viewer
+       ON viewer.event_id = e.event_id AND viewer.user_id = CAST(? AS UNSIGNED)
+       AND viewer.participation_status = 'joined'
+     LEFT JOIN EventParticipant member_row
+       ON member_row.event_id = e.event_id AND member_row.participation_status = 'joined'
+     LEFT JOIN \`User\` u ON u.user_id = member_row.user_id
+     WHERE e.event_id = CAST(? AS UNSIGNED) AND e.event_type = 'general'
+       AND NOT (e.event_id <=> ${TIMER_EVENT_ID})
+       AND (e.creator_user_id = CAST(? AS UNSIGNED)
+         OR (viewer.user_id IS NOT NULL AND e.status <> 'draft'))
+     ORDER BY u.display_name, u.user_id`,
+    [userId, eventId, userId],
+  );
+  return rows.length ? rows.filter(row => row.displayName != null) : null;
 }
 
 export async function findVisibleEventById(userId, eventId) {
@@ -94,31 +120,39 @@ export async function findVisibleEventById(userId, eventId) {
     return null;
   }
 
-  const event = toEvent(rows[0]);
+  return toEvent(rows[0]);
+}
 
-  if (event.eventType === 'general') {
-    const [[config]] = await pool.execute(
-      `SELECT event_rules AS rules, scoring_conf AS scoring
-       FROM \`GeneralEventConfig\`
-       WHERE event_id = CAST(? AS UNSIGNED)`,
-      [eventId],
-    );
+// A locking read avoids stale eligibility when an organizer edits or removes
+// the event while another member starts a timer.
+export async function lockEligiblePlan(userId, eventId, conn) {
+  const [[plan]] = await conn.query(
+    `SELECT e.title FROM \`Event\` e
+     JOIN EventParticipant p ON p.event_id = e.event_id
+     JOIN EventType t ON t.event_type_id = e.event_type_id
+     WHERE e.event_id = CAST(? AS UNSIGNED) AND p.user_id = ?
+       AND p.participation_status = 'joined' AND e.status = 'active'
+       AND e.archived_at IS NULL AND e.start_at <= UTC_TIMESTAMP() AND e.end_at > UTC_TIMESTAMP()
+       AND (t.name = 'general' OR (t.name = 'personal' AND e.creator_user_id = p.user_id))
+       AND NOT (e.event_id <=> ${TIMER_EVENT_ID})
+     FOR SHARE OF e, p`,
+    [eventId, userId],
+  );
+  return plan;
+}
 
-    return {
-      ...event,
-      rules: config?.rules ?? null,
-      scoring: {
-        mode: config?.scoring?.duration_mode ?? 'fixed',
-        options: config?.scoring?.duration_tiers ?? [],
-      },
-    };
-  }
-
-  return { ...event, rules: null, scoring: null };
+async function hasOpenRun(conn, eventId, userId = null) {
+  const [[row]] = await conn.query(
+    `SELECT 1 FROM v_open_event_runs WHERE event_id = CAST(? AS UNSIGNED)
+     ${userId == null ? '' : 'AND user_id = ?'} LIMIT 1`,
+    userId == null ? [eventId] : [eventId, userId],
+  );
+  return Boolean(row);
 }
 
 export async function changeGeneralEventMembership(userId, eventId, shouldJoin) {
   return withTransaction(async (conn) => {
+    await lockUserPresets(userId, conn);
     const [[lockedEvent]] = await conn.execute(
       `SELECT event_id
        FROM \`Event\`
@@ -150,6 +184,7 @@ export async function changeGeneralEventMembership(userId, eventId, shouldJoin) 
       return 'event_not_found';
     }
 
+    if (!shouldJoin && await hasOpenRun(conn, eventId, userId)) return 'run_in_progress';
     if (shouldJoin) {
       if (event.phase !== 'upcoming' && event.phase !== 'ongoing') {
         return 'event_not_joinable';
@@ -172,14 +207,12 @@ export async function changeGeneralEventMembership(userId, eventId, shouldJoin) 
 
 export async function getEventCreationOptions(user, conn = pool) {
   const minExp = await getConfigValue('events.min_exp_to_create', conn) ?? 0;
-  const presets = await getConfigValue('scoring.categories', conn) ?? {};
   const isAdmin = user.role === 'admin';
 
   return {
     minExp,
     canCreateGeneral: isAdmin,
     canCreatePersonal: isAdmin || user.exp >= minExp,
-    durationPresets: presets.duration ?? {},
   };
 }
 
@@ -194,12 +227,6 @@ export async function createEvent(user, input) {
 
     if (!isGeneral && !options.canCreatePersonal) {
       return { error: 'insufficient_exp', minExp: options.minExp };
-    }
-
-    const durationKeys = isGeneral ? [...new Set(input.durationKeys)] : [];
-
-    if (durationKeys.some((key) => !Object.hasOwn(options.durationPresets, key))) {
-      return { error: 'invalid_duration_preset' };
     }
 
     const [result] = await conn.execute(
@@ -229,27 +256,10 @@ export async function createEvent(user, input) {
     );
 
     if (isGeneral) {
-      const durationTiers = durationKeys.map((key) => {
-        const { minutes, points } = options.durationPresets[key];
-        return { key, minutes, points };
-      });
-
-      const rules = {};
-      if (input.breakMinutes != null) {
-        rules.break_minutes = input.breakMinutes;
-      }
-      if (input.maxSessionsPerDay != null) {
-        rules.max_sessions_per_day = input.maxSessionsPerDay;
-      }
-
       await conn.execute(
-        `INSERT INTO \`GeneralEventConfig\` (event_id, event_rules, scoring_conf)
-         VALUES (CAST(? AS UNSIGNED), ?, ?)`,
-        [
-          eventId,
-          JSON.stringify(rules),
-          JSON.stringify({ duration_tiers: durationTiers }),
-        ],
+        `INSERT INTO \`GeneralEventConfig\` (event_id, scoring_conf)
+         VALUES (CAST(? AS UNSIGNED), JSON_OBJECT('duration_mode', 'user_defined'))`,
+        [eventId],
       );
     } else {
       await joinEvent(eventId, user.user_id, conn);
@@ -262,7 +272,7 @@ export async function createEvent(user, input) {
 export async function removeEvent(user, eventId) {
   return withTransaction(async (conn) => {
     const [[event]] = await conn.execute(
-      `SELECT CAST(creator_user_id AS CHAR) AS creatorId, archived_at AS archivedAt
+      `SELECT CAST(creator_user_id AS CHAR) AS creatorId, had_deleted_work AS deletedWork, archived_at AS archivedAt
        FROM \`Event\`
        WHERE event_id = CAST(? AS UNSIGNED)
        FOR UPDATE`,
@@ -294,6 +304,8 @@ export async function removeEvent(user, eventId) {
       return { outcome: 'archived' };
     }
 
+    if (await hasOpenRun(conn, eventId)) return { error: 'run_in_progress' };
+
     const [[session]] = await conn.execute(
       `SELECT 1 AS hasSession
        FROM \`Session\`
@@ -303,7 +315,7 @@ export async function removeEvent(user, eventId) {
       [eventId],
     );
 
-    if (session) {
+    if (session || event.deletedWork) {
       await conn.execute(
         `UPDATE \`Event\`
          SET status = 'closed', archived_at = UTC_TIMESTAMP()
@@ -331,8 +343,8 @@ export async function removeEvent(user, eventId) {
 export async function updateEvent(user, eventId, input) {
   return withTransaction(async (conn) => {
     const [[event]] = await conn.execute(
-      `SELECT CAST(creator_user_id AS CHAR) AS creatorId,
-              archived_at AS archivedAt
+      `SELECT CAST(creator_user_id AS CHAR) AS creatorId, had_deleted_work AS deletedWork,
+              status, start_at AS startAt, end_at AS endAt, archived_at AS archivedAt
        FROM \`Event\`
        WHERE event_id = CAST(? AS UNSIGNED)
        FOR UPDATE`,
@@ -366,15 +378,21 @@ export async function updateEvent(user, eventId, input) {
       return { error: 'admin_required' };
     }
 
+    // Do not revive a pending run by extending an already elapsed deadline.
+    if (event.endAt && event.endAt <= new Date() && new Date(input.endAt) > event.endAt &&
+        await hasOpenRun(conn, eventId)) return { error: 'run_in_progress' };
+
     if (input.eventType !== eventType) {
       return { error: 'event_type_mismatch' };
     }
 
-    const { durationPresets } = await getEventCreationOptions(user, conn);
-    const durationKeys = isGeneral ? [...new Set(input.durationKeys)] : [];
-
-    if (durationKeys.some((key) => !Object.hasOwn(durationPresets, key))) {
-      return { error: 'invalid_duration_preset' };
+    if (isGeneral) {
+      const [[history]] = await conn.execute(
+        'SELECT session_id FROM `Session` WHERE event_id = CAST(? AS UNSIGNED) LIMIT 1 FOR UPDATE',
+        [eventId],
+      );
+      const error = generalEditError(event, input, Boolean(history || event.deletedWork));
+      if (error) return { error };
     }
 
     await conn.execute(
@@ -392,28 +410,6 @@ export async function updateEvent(user, eventId, input) {
         eventId,
       ],
     );
-
-    if (isGeneral) {
-      const tiers = durationKeys.map((key) => {
-        const { minutes, points } = durationPresets[key];
-        return { key, minutes, points };
-      });
-
-      await conn.execute(
-        `UPDATE \`GeneralEventConfig\`
-         SET scoring_conf = JSON_SET(scoring_conf, '$.duration_tiers', CAST(? AS JSON)),
-             event_rules = JSON_MERGE_PATCH(COALESCE(event_rules, JSON_OBJECT()), CAST(? AS JSON))
-         WHERE event_id = CAST(? AS UNSIGNED)`,
-        [
-          JSON.stringify(tiers),
-          JSON.stringify({
-            break_minutes: input.breakMinutes ?? null,
-            max_sessions_per_day: input.maxSessionsPerDay ?? null,
-          }),
-          eventId,
-        ],
-      );
-    }
 
     return { eventId };
   });

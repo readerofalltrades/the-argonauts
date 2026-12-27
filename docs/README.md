@@ -1,42 +1,24 @@
-# The Argonauts
+# The Argonauts documentation
 
-**Alpha 0.0 · 16 December 2026**
+**CSE370 · Alpha through M5 · 28 December 2026**
 
-The Argonauts helps students turn a study plan into a daily habit. Set a goal and deadline, start a timer, review the work in a private journal and compare seasonal scores with friends.
+Start with [the project guide](PROJECT.md) for the nine features and their owners. See [verification](PROJECT.md#verification-record) for outstanding checks and [the roadmap](PROJECT.md#roadmap) for Beta plans.
 
-## Start here
+## Install and operate
 
-| I want to… | Guide |
+- [New installation](setup/SETUP-Shared-Steps.md#fresh-installation) · [Existing checkout](setup/SETUP-Shared-Steps.md#upgrade-an-existing-checkout) · [Troubleshooting](setup/SETUP-Shared-Steps.md#troubleshooting)
+- Platform prerequisites for [CachyOS](setup/SETUP-Linux-CachyOS.md), [macOS](setup/SETUP-macOS.md) and [Windows](setup/SETUP-Windows.md)
+- [Switch between normal and demo databases](setup/SETUP-Shared-Steps.md#choose-the-database) · [Demo guide](../dummy-data/README.md) · [Roster and reference results](../dummy-data/PLAN.md)
+
+## Understand the implementation
+
+| Guide | Contents |
 | --- | --- |
-| Understand the nine features and who owns them | [Project guide and file inventory](PROJECT.md) |
-| Install or update the app | [Shared setup](setup/SETUP-Shared-Steps.md) · [CachyOS](setup/SETUP-Linux-CachyOS.md) · [macOS](setup/SETUP-macOS.md) · [Windows](setup/SETUP-Windows.md) |
-| Check a screen, a rule or a data flow | [Web client](CLIENT.md) · [HTTP API](API.md) · [Design decisions](design/DESIGN-DECISIONS.md) |
-| Review the database | [ER diagram, entities, migrations and views](design/database/SCHEMA.md) |
-| Trace a change | [Development log](DEVELOPMENT-LOG.md) · [Original interface drafts](design/mockups/ARGONAUTS-MASTER-DOCUMENTATION.md) |
+| [Web client](CLIENT.md) | Screen routes, controls, local time and responsive behavior |
+| [API](API.md) | Methods, inputs, responses, permissions and conflicts |
+| [Design decisions](design/DESIGN-DECISIONS.md) | Events, calendar, timer transitions, score examples, streaks and ranks |
+| [Database](design/database/SCHEMA.md) | ER diagram, table dictionary, migrations 001–014, views and transactions |
+| [Development log](DEVELOPMENT-LOG.md) | Chronological decisions, including rules replaced later |
+| [Interface drafts](design/mockups/ARGONAUTS-MASTER-DOCUMENTATION.md) | Original concept images, retained as design history |
 
-## Current Alpha
-
-| Area | Available |
-| --- | --- |
-| Profile | Google sign-in, total score, streaks, local activity heatmap, filtered Journal and 30/90-day Statistics |
-| Events and Calendar | Private goals and deadlines, progress and overtime, general event membership, live schedule links and in-app reminders |
-| Sessions | Just focus and per-plan timers with repetitions, breaks, pauses, early finish and points |
-| Friends and rankings | Requests, current and all-time ranks, friends filtering, archived results and admin season rollover |
-
-**Still open.** New awards grant points and zero EXP. Levels and score correction remain pending. Personal plans currently count toward global rankings. General events can be joined and scheduled, but their displayed scoring tiers are not connected to timers. See [remaining work](PROJECT.md#remaining-work).
-
-## Run locally
-
-The client uses React and Vite. The Express API stores application and login data in MySQL 8.4. Docker Compose runs MySQL and Adminer. Use a compatible Node.js LTS such as 24 and run npm commands from the repository root.
-
-**First installation.** Follow the [fresh installation guide](setup/SETUP-Shared-Steps.md#fresh-installation) for the environment file, Google origin, migrations, seed and first administrator. Seed again after the first local admin exists to enable Just focus.
-
-**After pulling into a configured checkout**, start Docker, then run the following from the repository root.
-
-```sh
-npm install
-docker compose up -d --wait
-npm run db:migrate
-```
-
-Run `npm run dev:server` and `npm run dev:client` in separate terminals. Check [API health](http://localhost:4000/api/v1/health) and open [the app](http://localhost:5173). The current schema ends at migration 010.
+[Back to the repository guide](../README.md)

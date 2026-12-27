@@ -1,187 +1,81 @@
-import { useId, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { Button } from '@/components/ui/button';
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/auth/authContext';
 import { api } from '@/lib/api';
-
-const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
-
-const reminderOptions = [
-  ['', 'None'],
-  ['0', 'At start time'],
-  ['15', '15 minutes before'],
-  ['60', '1 hour before'],
-  ['1440', '1 day before'],
-];
-
-function toDhakaInputValue(timestamp) {
-  return new Date(Date.parse(timestamp) + DHAKA_OFFSET_MS)
-    .toISOString()
-    .slice(0, 16);
-}
+import { calendarDate, defaultStart, instant, localInput, reminderValue } from '@/lib/calendarTime';
+import CalendarDialog, { Overlaps } from './CalendarDialog';
+import CalendarReminderForm from './CalendarReminderForm';
 
 export default function CalendarItemForm({ date, item, onCancel, onSaved }) {
-  const headingId = useId();
-  const queryClient = useQueryClient();
-  const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState('');
+  const { user } = useAuth();
+  const zone = user.timeZone;
+  const client = useQueryClient();
+  const [initial] = useState(() => item ? Date.parse(item.startAt) : defaultStart(date, zone));
+  const [start, setStart] = useState(() => localInput(initial, zone));
+  const [finish, setFinish] = useState(() => item ? Date.parse(item.endAt) : initial + 3600000);
+  const [end, setEnd] = useState(() => localInput(finish, zone));
+  const [duration, setDuration] = useState(finish - initial || 3600000);
+  const startMs = instant(start, zone, initial);
+  const endMs = instant(end, zone, finish);
+  const valid = endMs > startMs;
+  const save = useMutation({
+    mutationFn: body => item ? api.patch('/calendar/items/' + item.itemId, body)
+      : api.post('/calendar/items', body),
+    onSuccess: (_, body) => {
+      void client.invalidateQueries({ queryKey: ['calendar'] });
+      onSaved(calendarDate(body.startAt, zone));
+    },
+  });
 
-  const isEditing = Boolean(item);
-  const selectedDay = date.toISOString().slice(0, 10);
-  const initialStart = item
-    ? toDhakaInputValue(item.startAt)
-    : `${selectedDay}T09:00`;
-  const initialEnd = item
-    ? toDhakaInputValue(item.endAt)
-    : `${selectedDay}T10:00`;
-  const initialReminder = String(item?.reminderOffsetMinutes ?? '');
-  const hasCustomReminder = !reminderOptions.some(
-    ([value]) => value === initialReminder,
-  );
-
-  async function handleSubmit(event) {
-    event.preventDefault();
-    setError('');
-
-    const fields = new FormData(event.currentTarget);
-    const title = String(fields.get('title')).trim();
-    const startLocal = String(fields.get('startAt'));
-    const endLocal = String(fields.get('endAt'));
-    const reminder = String(fields.get('reminder'));
-
-    if (!title) {
-      setError('Enter a title.');
-      return;
+  function changeStart(value) {
+    setStart(value);
+    const next = instant(value, zone, initial) + duration;
+    if (Number.isFinite(next)) {
+      setFinish(next);
+      setEnd(localInput(next, zone));
     }
+  }
 
-    const startAt = new Date(
-      item && startLocal === initialStart ? item.startAt : `${startLocal}+06:00`,
-    );
-    const endAt = new Date(
-      item && endLocal === initialEnd ? item.endAt : `${endLocal}+06:00`,
-    );
+  function changeEnd(value) {
+    setEnd(value);
+    const next = instant(value, zone, finish);
+    if (next > startMs) setDuration(next - startMs);
+  }
 
-    if (
-      Number.isNaN(startAt.getTime()) ||
-      Number.isNaN(endAt.getTime()) ||
-      endAt <= startAt
-    ) {
-      setError('Enter a start time and an end time after it.');
-      return;
-    }
-
-    const body = {
-      title,
-      description: String(fields.get('description')).trim(),
-      startAt: startAt.toISOString(),
-      endAt: endAt.toISOString(),
-      reminderOffsetMinutes: reminder === '' ? null : Number(reminder),
-    };
-
-    setIsSaving(true);
-
-    try {
-      if (item) {
-        await api.patch(`/calendar/items/${item.itemId}`, body);
-      } else {
-        await api.post('/calendar/items', body);
-      }
-    } catch {
-      setError('Couldn’t save the item. Please try again.');
-      setIsSaving(false);
-      return;
-    }
-
-    void queryClient.invalidateQueries({ queryKey: ['calendar', 'items'] });
-    onSaved(new Date(`${startLocal.slice(0, 10)}T00:00:00Z`));
+  function submit(e) {
+    e.preventDefault();
+    if (!valid) return;
+    const fields = new FormData(e.currentTarget);
+    save.mutate({
+      title: fields.get('title').trim(),
+      description: fields.get('description').trim(),
+      startAt: new Date(startMs).toISOString(),
+      endAt: new Date(endMs).toISOString(),
+      reminderOffsetMinutes: reminderValue(fields),
+    });
   }
 
   return (
-    <form
-      id={isEditing ? undefined : 'calendar-item-form'}
-      className="calendar-item-form"
-      onSubmit={handleSubmit}
-      aria-labelledby={headingId}
-    >
-      <h2 id={headingId}>
-        {isEditing ? 'Edit personal item' : 'Add a personal item'}
-      </h2>
-
-      <fieldset disabled={isSaving}>
-        <legend>Schedule in Dhaka time</legend>
-
-        <label>
-          Title
-          <input
-            name="title"
-            defaultValue={item?.title ?? ''}
-            maxLength={150}
-            required
-          />
-        </label>
-
-        <div className="calendar-form-times">
-          <label>
-            Start
-            <input
-              name="startAt"
-              type="datetime-local"
-              defaultValue={initialStart}
-              required
-            />
-          </label>
-
-          <label>
-            End
-            <input
-              name="endAt"
-              type="datetime-local"
-              defaultValue={initialEnd}
-              required
-            />
-          </label>
-        </div>
-
-        <label>
-          Description (optional)
-          <textarea
-            name="description"
-            defaultValue={item?.description ?? ''}
-            rows={3}
-            maxLength={2000}
-          />
-        </label>
-
-        <label>
-          Reminder
-          <select name="reminder" defaultValue={initialReminder}>
-            {reminderOptions.map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-            {hasCustomReminder && (
-              <option value={initialReminder}>
-                {initialReminder} minutes before
-              </option>
-            )}
-          </select>
-        </label>
-
-        <div className="calendar-form-actions">
-          <Button
-            type="button"
-            variant="outline"
-            className="calendar-secondary"
-            onClick={onCancel}
-          >
-            Cancel
-          </Button>
-
-          <Button type="submit" className="calendar-primary">
-            {isSaving ? 'Saving…' : 'Save item'}
-          </Button>
-        </div>
-      </fieldset>
-
-      {error && <p role="alert">{error}</p>}
-    </form>
+    <CalendarDialog title={item ? 'Edit personal item' : 'Add personal item'} onClose={onCancel}>
+      <form onSubmit={submit}>
+        <fieldset disabled={save.isPending}>
+          <label>Title<input name="title" required pattern=".*\S.*" maxLength={150} defaultValue={item?.title} /></label>
+          <label>Notes (optional)<textarea rows={2} name="description" maxLength={2000} defaultValue={item?.description} /></label>
+          <div className="calendar-form-times">
+            <label>Start<input type="datetime-local" required value={start} onChange={e => changeStart(e.target.value)} /></label>
+            <label>End<input type="datetime-local" required value={end} onChange={e => changeEnd(e.target.value)} /></label>
+          </div>
+          {valid ? <Overlaps start={new Date(startMs).toISOString()} end={new Date(endMs).toISOString()}
+            exclude={item?.itemId} /> :
+            <p role="alert">Choose valid local times with the end after the start. Check for a daylight saving gap.</p>}
+          <CalendarReminderForm minutes={item?.reminderOffsetMinutes} />
+          {save.isError && <p role="alert">Couldn’t save. Check the fields and try again.</p>}
+          <div className="calendar-form-actions">
+            <button type="button" onClick={onCancel}>Cancel</button>
+            <button className="calendar-primary" disabled={!valid}>Save item</button>
+          </div>
+        </fieldset>
+      </form>
+    </CalendarDialog>
   );
 }

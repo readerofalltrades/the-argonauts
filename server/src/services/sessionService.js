@@ -1,7 +1,7 @@
 import { withTransaction } from '../db/withTransaction.js';
 import { getConfigValue } from '../repositories/configRepository.js';
 import { findEventPhase, joinEvent } from '../repositories/eventParticipantRepository.js';
-import { findOngoingPlans } from '../repositories/eventRepository.js';
+import { findOngoingPlans, lockEligiblePlan } from '../repositories/eventRepository.js';
 import * as scoreRepository from '../repositories/scoreRepository.js';
 import * as sessionRepository from '../repositories/sessionRepository.js';
 import * as presetRepository from '../repositories/timerPresetRepository.js';
@@ -17,7 +17,8 @@ import {
   canContinueRun,
   canDeleteSession,
   computeSessionEnd,
-  isPastPlannedEnd,
+  automaticEnd,
+  deadlinePassed,
   isValidWorkMinutes,
   runStateOf,
   toWholeSecond,
@@ -63,7 +64,7 @@ async function resolveEvent(conn, userId, eventId) {
 }
 
 async function requirePlan(conn, userId, eventId) {
-  const plan = (await findOngoingPlans(userId, conn)).find((event) => event.eventId === eventId);
+  const plan = await lockEligiblePlan(userId, eventId, conn);
   if (!plan) throw new SessionError(409, 'event_not_available');
   return plan;
 }
@@ -93,36 +94,48 @@ async function closeRun(conn, userId, last, now) {
 // The single place a session ends, whether the user pressed End, the timer ran out, or it was
 // found past its planned end. A completed rep with more to come is scored later, with its run.
 async function finishSession(conn, userId, session, now) {
-  const end = computeSessionEnd(session, now);
+  const end = computeSessionEnd(session, automaticEnd(session, now) ?? now);
   await sessionRepository.markSessionEnded(conn, session.sessionId, end);
   await recordWork(conn, userId, session.startedAt);
   if (end.status !== 'completed' || session.repNumber === session.repTotal) {
     await scoreFinishedRun(conn, userId, session.runId);
+  } else if (deadlinePassed(session, now)) {
+    await closeRun(conn, userId, session, now);
+    return { ...session, ...end, runEndedAt: now };
   }
   return { ...session, ...end };
 }
 
-// Stuck-session rule: an active session past its planned end is closed as completed at that end.
-// Runs lazily on every timer read and write, so no background job is needed.
+// Caller holds the User lock. After an active rep finishes, re-read the
+// latest rep so a deadline during a break or a waiting period also settles.
 async function finishIfExpired(conn, userId, now) {
   const active = await sessionRepository.findActiveSession(userId, conn, { forUpdate: true });
-  if (active && isPastPlannedEnd(active, now)) {
+  if (active) {
+    if (!automaticEnd(active, now)) return active;
     await finishSession(conn, userId, active, now);
-    return null;
   }
-  return active;
+  const last = await sessionRepository.findLastEndedSession(userId, conn);
+  if (deadlinePassed(last, now) && runStateOf(last, now) !== 'none') {
+    await closeRun(conn, userId, last, now);
+  }
+  return null;
 }
 
-// Closes a timer that ran out while the app was closed, so the profile shows its score and streak.
 export async function closeExpiredSession(userId) {
-  const now = toWholeSecond(Date.now());
-  const active = await sessionRepository.findActiveSession(userId);
-  if (!active || !isPastPlannedEnd(active, now)) return;
-
   await withTransaction(async (conn) => {
     await presetRepository.lockUserPresets(userId, conn);
-    await finishIfExpired(conn, userId, now);
+    await finishIfExpired(conn, userId, toWholeSecond(Date.now()));
   });
+}
+
+export async function settleExpiredEvents() {
+  for (const { userId } of await sessionRepository.expiredEventUsers()) {
+    try {
+      await closeExpiredSession(userId);
+    } catch (error) {
+      console.error('Event run settlement failed', error);
+    }
+  }
 }
 
 // A timer can't be edited or deleted while its session runs or during the break after it:
@@ -160,23 +173,21 @@ function selectEvent({ requested, running, last, events }) {
 }
 
 export async function getTimerState(userId, requestedEventId) {
-  const now = toWholeSecond(Date.now());
-
   return withTransaction(async (conn) => {
     await presetRepository.lockUserPresets(userId, conn);
+    const now = toWholeSecond(Date.now());
     const activeSession = await finishIfExpired(conn, userId, now);
     const maxWorkMinutes = await getMaxWorkMinutes(conn);
     const pomodoroEventId = await getPomodoroEventId(conn);
     const phase = pomodoroEventId ? await findEventPhase(pomodoroEventId, conn) : null;
     const last = await sessionRepository.findLastEndedSession(userId, conn);
-    const plans = await findOngoingPlans(userId, conn);
-    const events = plans.map(({ eventId, title }) => ({ eventId, title }));
+    const events = await findOngoingPlans(userId, conn);
 
     const running = activeSession ?? (runStateOf(last, now) === 'break' ? last : null);
     const selectedEventId = selectEvent({ requested: requestedEventId, running, last, events });
     // The deadline can pass while the last session is still running; keep its name on screen.
     if (selectedEventId && !events.some(({ eventId }) => eventId === selectedEventId)) {
-      events.push({ eventId: selectedEventId, title: running.eventTitle });
+      events.push({ eventId: selectedEventId, title: running.eventTitle, finishing: true });
     }
     const presets = await getOrCreatePresets(conn, userId, selectedEventId);
 
@@ -196,10 +207,10 @@ export async function getTimerState(userId, requestedEventId) {
 // eventId null adds a "Just focus" timer. The limit is per event.
 export async function createPreset(userId, eventId, preset) {
   return withTransaction(async (conn) => {
+    await presetRepository.lockUserPresets(userId, conn);
     const error = validatePreset(preset, await getMaxWorkMinutes(conn));
     if (error) throw new SessionError(400, error);
 
-    await presetRepository.lockUserPresets(userId, conn);
     if (eventId) await requirePlan(conn, userId, eventId);
     if ((await presetRepository.countPresets(userId, eventId, conn)) >= MAX_PRESETS) {
       throw new SessionError(409, 'preset_limit_reached');
@@ -217,6 +228,9 @@ export async function updatePreset(userId, presetId, preset) {
     const error = validatePreset(preset, await getMaxWorkMinutes(conn));
     if (error) throw new SessionError(400, error);
 
+    const target = await presetRepository.findPreset(userId, presetId, conn);
+    if (!target) throw new SessionError(404, 'preset_not_found');
+    if (target.eventId) await requirePlan(conn, userId, target.eventId);
     const last = await requirePresetFree(conn, userId, presetId);
 
     if (!(await presetRepository.updatePreset(userId, presetId, preset, conn))) {
@@ -236,6 +250,7 @@ export async function deletePreset(userId, presetId) {
     await presetRepository.lockUserPresets(userId, conn);
     const preset = await presetRepository.findPreset(userId, presetId, conn);
     if (!preset) throw new SessionError(404, 'preset_not_found');
+    if (preset.eventId) await requirePlan(conn, userId, preset.eventId);
     if ((await presetRepository.countPresets(userId, preset.eventId, conn)) <= 1) {
       throw new SessionError(409, 'last_preset');
     }
@@ -252,11 +267,10 @@ export async function deletePreset(userId, presetId) {
 // Starts a work session from one of the member's timers, for the event that timer belongs to.
 // With continueSessionId it is the round after that session.
 export async function startSession(userId, { presetId, continueSessionId = null }) {
-  const now = toWholeSecond(Date.now());
-
   return withTransaction(async (conn) => {
     // Two open tabs can both start the next round at the same moment; take them one at a time.
     await presetRepository.lockUserPresets(userId, conn);
+    const now = toWholeSecond(Date.now());
     if (await finishIfExpired(conn, userId, now)) {
       throw new SessionError(409, 'session_already_active');
     }
@@ -344,7 +358,8 @@ async function changePause(userId, sessionId, paused) {
     const session = await sessionRepository.findUserSession(userId, sessionId, conn, { forUpdate: true });
     if (!session) throw new SessionError(404, 'session_not_found');
     if (session.status !== 'active') throw new SessionError(409, 'session_not_active');
-    if (isPastPlannedEnd(session, now)) return finishSession(conn, userId, session, now);
+    if (automaticEnd(session, now)) return finishSession(conn, userId, session, now);
+    if (paused && deadlinePassed(session, now)) throw new SessionError(409, 'event_not_available');
     if (Boolean(session.pausedAt) === paused) return session;
 
     const pause = { pausedAt: paused ? now : null, pausedSeconds: totalPausedSeconds(session, now) };
@@ -369,6 +384,10 @@ async function changeBreak(userId, sessionId, skip) {
     const active = await sessionRepository.findActiveSession(userId, conn);
     if (active || last.sessionId !== session.sessionId) throw new SessionError(409, 'break_not_available');
 
+    if (deadlinePassed(session, now) && runStateOf(session, now) !== 'none') {
+      await closeRun(conn, userId, session, now);
+      return { ...session, runEndedAt: now };
+    }
     const { error, breakEndsAt } = breakEndFor(session, now, { skip });
     if (error) throw new SessionError(409, error);
     await sessionRepository.setBreakEnd(conn, session.sessionId, breakEndsAt);

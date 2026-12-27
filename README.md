@@ -1,38 +1,43 @@
 # The Argonauts
 
-The Argonauts helps students turn a study plan into a daily habit. Set a goal and deadline, start a timer, review the work in a private journal and compare seasonal scores with friends.
+The Argonauts is a CSE370 study planner. Members set private goals, join study events, record focused rounds and review their own activity. Friends can compare seasonal ranks without sharing journals or calendars.
 
-## Start here
+**Alpha · 28 December 2026 · M1–M5 integrated · MySQL migrations 001–014**
 
-| I want to… | Guide |
-| --- | --- |
-| Understand the nine features and who owns them | [Project guide and file inventory](docs/PROJECT.md) |
-| Install or update the app | [Shared setup](docs/setup/SETUP-Shared-Steps.md) · [CachyOS](docs/setup/SETUP-Linux-CachyOS.md) · [macOS](docs/setup/SETUP-macOS.md) · [Windows](docs/setup/SETUP-Windows.md) |
-| Check a screen, a rule or a data flow | [Web client](docs/CLIENT.md) · [HTTP API](docs/API.md) · [Design decisions](docs/design/DESIGN-DECISIONS.md) |
-| Review the database | [ER diagram, entities, migrations and views](docs/design/database/SCHEMA.md) |
-| Trace a change | [Development log](docs/DEVELOPMENT-LOG.md) |
+## Start the application
 
-## Current Alpha
+For a new installation, follow [shared setup](docs/setup/SETUP-Shared-Steps.md#fresh-installation) for dependencies, Google sign-in, migrations, seed and the first administrator. For an existing installation, [upgrade each database separately](docs/setup/SETUP-Shared-Steps.md#upgrade-an-existing-checkout). Both use the same React client and Express API.
 
-| Area | Available |
-| --- | --- |
-| Profile | Google sign-in, total score, streaks, local activity heatmap, filtered Journal and 30/90-day Statistics |
-| Events and Calendar | Private goals and deadlines, progress and overtime, general event membership, live schedule links and in-app reminders |
-| Sessions | Just focus and per-plan timers with repetitions, breaks, pauses, early finish and points |
-| Friends and rankings | Requests, current and all-time ranks, friends filtering, archived results and admin season rollover |
+From the repository root, choose one of these paths for an **already configured** checkout.
 
-## Run locally
-
-The client uses React and Vite. The Express API stores application and login data in MySQL 8.4. Docker Compose runs MySQL and Adminer. Use a compatible Node.js LTS such as 24 and run npm commands from the repository root.
-
-**First installation.** Follow the [fresh installation guide](docs/setup/README.md#fresh-installation) for the environment file, Google origin, migrations, seed and first administrator. Seed again after the first local admin exists to enable Just focus.
-
-**After pulling into a configured checkout**, start Docker, then run the following from the repository root.
+### Normal accounts and activity
 
 ```sh
-npm install
-docker compose up -d --wait
+docker compose up -d --wait db
 npm run db:migrate
+npm run dev:server
 ```
 
-Run `npm run dev:server` and `npm run dev:client` in separate terminals. Check [API health](http://localhost:4000/api/v1/health) and open [the app](http://localhost:5173). The current schema ends at migration 010.
+### Existing populated demo
+
+```sh
+docker compose -p argonauts-demo --env-file .env -f dummy-data/compose.yaml up -d --wait
+node dummy-data/demo.mjs setup
+node dummy-data/demo.mjs serve
+```
+
+In another terminal run `npm run dev:client`. Check [API health](http://localhost:4000/api/v1/health) and open [The Argonauts](http://localhost:5173).
+
+Both MySQL containers can run together. The normal API targets `argonauts` on 3306 by default. The demo launcher selects `argonauts_demo` on 3307. Stop the current API before switching because both use port 4000. Reload the browser after switching. Keep the existing volumes and account mappings. See the [demo guide](dummy-data/README.md) before any new import.
+
+## Project guides
+
+| Question | Read |
+| --- | --- |
+| What shipped and who built it? | [Nine features, ownership and code map](docs/PROJECT.md) · [Verification](docs/PROJECT.md#verification-record) |
+| How do timers, scores, membership and reminders work? | [Design decisions](docs/design/DESIGN-DECISIONS.md) · [Client screens](docs/CLIENT.md) |
+| What does the backend expose? | [HTTP API](docs/API.md) · [Schema and ER diagram](docs/design/database/SCHEMA.md) |
+| How do I reproduce the dataset? | [Demo operation](dummy-data/README.md) · [Reference dataset](dummy-data/PLAN.md) |
+| What changed during integration? | [Development log](docs/DEVELOPMENT-LOG.md) · [Documentation index](docs/README.md) |
+
+M6 refactoring is on hold. The documentation describes the integrated M5 source. The faculty report is a separate deliverable.

@@ -1,3 +1,4 @@
+import { coversDay, displayTime } from '@/lib/calendarTime';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Tabs } from 'radix-ui';
@@ -18,32 +19,16 @@ const phaseLabels = {
   archived: 'Archived',
 };
 
-const scheduleFormat = new Intl.DateTimeFormat(undefined, {
-  timeZone: 'Asia/Dhaka',
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-function overlapsDhakaDate(event, date) {
-  const dayStart = Date.parse(`${date}T00:00:00+06:00`);
-  const nextDayStart = dayStart + DAY_MS;
-  const eventStart = Date.parse(event.startAt);
-
+function EventCard({ event, zone }) {
   return (
-    eventStart < nextDayStart &&
-    (eventStart >= dayStart || !event.endAt || Date.parse(event.endAt) > dayStart)
-  );
-}
-
-function EventCard({ event }) {
-  return (
+    <Link className="event-link" to={`/events/${event.eventId}`}>
     <Card className="events-card">
       <CardContent className="events-card-content">
         <p className="events-meta">
-          {phaseLabels[event.phase]}
-          {event.eventType === 'general' && event.isJoined && ' · Joined'}
+          <span className="event-phase" data-phase={event.phase}>{phaseLabels[event.phase]}</span>
+          {event.eventType === 'general' && (
+            <> · {event.creatorName} · {event.participantCount} joined{event.isJoined && ' · You joined'}</>
+          )}
         </p>
 
         <h2>{event.title}</h2>
@@ -51,12 +36,12 @@ function EventCard({ event }) {
 
         <p className="events-meta">
           <time dateTime={event.startAt}>
-            {scheduleFormat.format(new Date(event.startAt))}
+            {displayTime(event.startAt, zone)}
           </time>
           {event.eventType === 'personal' ? ' – due ' : ' – '}
           {event.endAt ? (
             <time dateTime={event.endAt}>
-              {scheduleFormat.format(new Date(event.endAt))}
+              {displayTime(event.endAt, zone)}
             </time>
           ) : (
             'No scheduled end'
@@ -65,17 +50,16 @@ function EventCard({ event }) {
 
         {event.eventType === 'personal' && (
           <EventProgress
+            phase={event.phase}
             goalMinutes={event.goalMinutes}
             loggedSeconds={event.loggedSeconds}
             sessionCount={event.sessionCount}
           />
         )}
 
-        <Button asChild variant="outline" className="events-action">
-          <Link to={`/events/${event.eventId}`}>View event</Link>
-        </Button>
       </CardContent>
     </Card>
+    </Link>
   );
 }
 
@@ -88,14 +72,15 @@ export default function EventsPage() {
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['events', 'list', user.id],
     queryFn: () => api.get('/events'),
+    refetchInterval: 30000,
     retry: false,
   });
 
   const events = (data?.events ?? []).filter(
     (event) =>
       event.eventType === tab &&
-      (phase === 'all' || event.phase === phase) &&
-      (!date || overlapsDhakaDate(event, date)),
+      (phase === 'all' ? event.phase !== 'archived' : event.phase === phase) &&
+      (!date || coversDay(event, date, user.timeZone)),
   );
 
   const { data: creationOptions } = useQuery({
@@ -139,7 +124,7 @@ export default function EventsPage() {
               <label>
                 Phase
                 <select value={phase} onChange={(event) => setPhase(event.target.value)}>
-                  <option value="all">All phases</option>
+                  <option value="all">All except archived</option>
                   {Object.entries(phaseLabels).map(([value, label]) => (
                     <option key={value} value={value}>{label}</option>
                   ))}
@@ -147,7 +132,7 @@ export default function EventsPage() {
               </label>
 
               <label>
-                Date (Dhaka)
+                Date · {user.timeZone}
                 <input
                   type="date"
                   value={date}
@@ -175,10 +160,10 @@ export default function EventsPage() {
             {!isPending && !isError && (
               events.length ? (
                 <div className="events-grid">
-                  {events.map((event) => <EventCard key={event.eventId} event={event} />)}
+                  {events.map((event) => <EventCard zone={user.timeZone} key={event.eventId} event={event} />)}
                 </div>
               ) : (
-                <p className="events-meta">
+                <p className="empty-state">
                   {phase !== 'all' || date
                     ? 'No events match these filters.'
                     : tab === 'personal'

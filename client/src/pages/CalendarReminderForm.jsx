@@ -1,69 +1,28 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Button } from '@/components/ui/button';
-import { api } from '@/lib/api';
+import { useState } from 'react';
+import { reminderText } from '@/lib/calendarTime';
 
-export default function CalendarReminderForm({ item, onClose }) {
-  const queryClient = useQueryClient();
+const presets = [0, 15, 30, 60, 1440];
 
-  const saveReminder = useMutation({
-    mutationFn: (reminderOffsetMinutes) =>
-      api.patch(`/calendar/items/${item.itemId}/reminder`, {
-        reminderOffsetMinutes,
-      }),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['calendar', 'items'] }),
-        queryClient.invalidateQueries({ queryKey: ['calendar', 'reminders'] }),
-      ]);
-      onClose();
-    },
-  });
-
-  function handleSubmit(event) {
-    event.preventDefault();
-
-    const fields = new FormData(event.currentTarget);
-    const value = fields.get('reminder').trim();
-    saveReminder.mutate(value === '' ? null : Number(value));
-  }
-
+export default function CalendarReminderForm({ minutes, deadline = false }) {
+  const [mode, setMode] = useState(minutes == null ? 'none' :
+    presets.includes(minutes) ? String(minutes) : 'custom');
   return (
-    <form className="calendar-item-form" onSubmit={handleSubmit}>
-      <fieldset disabled={saveReminder.isPending}>
-        <legend>Change reminder</legend>
-
+    <>
+      <label>
+        Reminder
+        <select name="reminder" value={mode} onChange={e => setMode(e.target.value)}>
+          <option value="none">None</option>
+          {presets.map(n => <option key={n} value={n}>{reminderText(n, deadline)}</option>)}
+          <option value="custom">Custom</option>
+        </select>
+      </label>
+      {mode === 'custom' && (
         <label>
-          Minutes before start
-          <input
-            name="reminder"
-            type="number"
-            min={0}
-            max={10080}
-            step={1}
-            defaultValue={item.reminderOffsetMinutes ?? ''}
-          />
+          Minutes before {deadline ? 'deadline' : 'start'} (0–10080)
+          <input name="minutes" type="number" required min="0" max="10080" step="1"
+            defaultValue={minutes ?? 15} />
         </label>
-
-        <p>Leave blank for no reminder, or enter 0 for a reminder at start time.</p>
-
-        {saveReminder.isError && (
-          <p role="alert">Couldn’t save the reminder. Please try again.</p>
-        )}
-
-        <div className="calendar-form-actions">
-          <Button
-            type="button"
-            variant="outline"
-            className="calendar-secondary"
-            onClick={onClose}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" className="calendar-primary">
-            {saveReminder.isPending ? 'Saving…' : 'Save reminder'}
-          </Button>
-        </div>
-      </fieldset>
-    </form>
+      )}
+    </>
   );
 }
