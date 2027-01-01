@@ -1,4 +1,5 @@
 // Pure session rules: no database, no clock reads. Kept separate so they can be unit-tested.
+import { workedSecondsOf } from './scoreRules.js';
 
 export const DEFAULT_PRESET = Object.freeze({ name: 'Session', workMinutes: 60, breakMinutes: 0, reps: 1 });
 export const MAX_PRESETS = 3;
@@ -50,11 +51,12 @@ export function isPastPlannedEnd(session, now) {
 }
 
 // A session as the browser may see it. Pause lengths stay on the server, and so does the start
-// time, because start + length + pauses = end would give them away.
+// time, because start + length + pauses = end would give them away. An ended session gets its exact
+// work time instead, by the same rule that scores it.
 export function toClientSession(session) {
   if (!session) return null;
   const { startedAt, pausedAt, pausedSeconds, runId, ...visible } = session;
-  if (session.status !== 'active') return visible;
+  if (session.status !== 'active') return { ...visible, elapsedSeconds: workedSecondsOf(session) };
 
   const paused = Boolean(pausedAt);
   return {

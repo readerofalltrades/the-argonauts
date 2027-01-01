@@ -68,7 +68,7 @@ function LastSession({ session, disabled, onChanged }) {
     onError: onChanged,
   });
 
-  const elapsedSeconds = Math.round(session.completionRatio * session.plannedSeconds);
+  const { elapsedSeconds, plannedSeconds } = session;
   const completed = session.status === 'completed';
 
   return (
@@ -86,8 +86,8 @@ function LastSession({ session, disabled, onChanged }) {
         </p>
         <p>
           {completed
-            ? formatDuration(session.plannedSeconds)
-            : `${formatDuration(elapsedSeconds)} of ${formatDuration(session.plannedSeconds)} (${Math.floor(session.completionRatio * 100)}%)`}
+            ? formatDuration(plannedSeconds)
+            : `${formatDuration(elapsedSeconds)} of ${formatDuration(plannedSeconds)} (${Math.floor((elapsedSeconds * 100) / plannedSeconds)}%)`}
         </p>
         <p className="timer-muted">
           <time dateTime={session.endedAt}>

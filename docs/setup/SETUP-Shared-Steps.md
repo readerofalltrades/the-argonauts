@@ -8,7 +8,7 @@
 
 ## Choose the database
 
-Both MySQL containers can run together. They use the same application code and separate volumes. Each needs migrations through 014. Use one API on port 4000 at a time. Stop the current API with Ctrl+C before switching. Keep the Vite client on port 5173, reload and sign in again. Separate browser profiles help isolate cookies.
+Both MySQL containers can run together. They use the same application code and separate volumes. Each needs migrations through 015. Use one API on port 4000 at a time. Stop the current API with Ctrl+C before switching. Keep the Vite client on port 5173, reload and sign in again. Separate browser profiles help isolate cookies.
 
 | Existing environment | Database and host port | Compose volume | API |
 | --- | --- | --- | --- |
@@ -52,7 +52,7 @@ npm run db:migrate
 
 If Git reports diverged histories, inspect the commits before continuing. If you already pulled, start at the dependency and database steps. 
 
-The runner skips recorded files. A database at 005 receives 006–014. **No volume reset is needed.** Existing timers stay in Just focus, old sessions remain unscored and personal planning opens at zero EXP.
+The runner skips recorded files. A database at 005 receives 006–015. **No volume reset is needed.** Existing timers stay in Just focus, old sessions remain unscored and personal planning opens at zero EXP.
 
 Check [database readiness](#database-readiness), then [start the app](#start-the-app). If a required seed record is missing, follow the seed steps below. A normal upgrade does not require signing up again.
 
@@ -105,7 +105,7 @@ Reload the app. The second seed creates the hidden shared event and saves its ID
 
 ## Database readiness
 
-Use Adminer for normal or a MySQL client connected to the selected database. Verify the database name first. The migration list should show 001 through 014 once each. Expect one active season, an ID for the shared event after admin setup and no violation rows.
+Use Adminer for normal or a MySQL client connected to the selected database. Verify the database name first. The migration list should show 001 through 015 once each. Expect one active season, an ID for the shared event after admin setup and no violation rows.
 
 ```sql
 SELECT DATABASE() AS selected_database;
