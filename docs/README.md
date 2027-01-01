@@ -8,6 +8,7 @@ Start with [the project guide](PROJECT.md) for the nine features and their owner
 
 - [New installation](setup/SETUP-Shared-Steps.md#fresh-installation) · [Existing checkout](setup/SETUP-Shared-Steps.md#upgrade-an-existing-checkout) · [Troubleshooting](setup/SETUP-Shared-Steps.md#troubleshooting)
 - Platform prerequisites for [CachyOS](setup/SETUP-Linux-CachyOS.md), [macOS](setup/SETUP-macOS.md) and [Windows](setup/SETUP-Windows.md)
+- [Host a beta for testers](setup/SETUP-Beta.md)
 - [Switch between normal and demo databases](setup/SETUP-Shared-Steps.md#choose-the-database) · [Demo guide](../dummy-data/README.md) · [Roster and reference results](../dummy-data/PLAN.md)
 
 ## Understand the implementation

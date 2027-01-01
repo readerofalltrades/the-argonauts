@@ -21,8 +21,10 @@ export const env = {
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
     database: process.env.DB_NAME,
-    // Dev only: local Docker MySQL, no TLS. Never enable this against a remote database.
-    allowPublicKeyRetrieval: process.env.NODE_ENV !== 'production',
+    // Local Docker MySQL, no TLS. Never enable this against a remote database. The beta opts in
+    // because its database is reachable only inside its own Docker network.
+    allowPublicKeyRetrieval:
+      process.env.NODE_ENV !== 'production' || process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true',
   },
   sessionSecret: required('SESSION_SECRET'),
   googleClientId: required('GOOGLE_CLIENT_ID'),

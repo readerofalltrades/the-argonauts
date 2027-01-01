@@ -1,5 +1,6 @@
 node_modules
 .env
+.env.beta
 dist
 .DS_Store
 docs/design/mockups/

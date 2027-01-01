@@ -30,7 +30,7 @@ export const sessionMiddleware = session({
   cookie: {
     httpOnly: true,
     sameSite: 'lax',
-    secure: env.nodeEnv === 'production',
+    secure: 'auto', // HTTPS-only when signed in over HTTPS; plain HTTP works on localhost
     maxAge: SEVEN_DAYS_MS,
   },
 });
