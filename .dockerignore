@@ -1,0 +1,10 @@
+# Leave everything out, then let in only what the app needs. New private files stay out by default.
+*
+!package.json
+!package-lock.json
+!client
+!server
+!db
+**/node_modules
+**/dist
+**/.env*

@@ -1,0 +1,65 @@
+# The beta for testers. It has its own name, network and database, so it runs next to the development
+# stack and never touches its data. Settings come from .env.beta. See docs/setup/SETUP-Beta.md.
+name: argonauts-beta
+
+x-app: &app
+  image: argonauts-beta
+  build:
+    context: .
+    args:
+      VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?set it in .env.beta}
+  environment:
+    DB_HOST: db
+    DB_PORT: 3306
+    DB_NAME: argonauts
+    DB_USER: argo
+    DB_PASSWORD: ${DB_PASSWORD:?set it in .env.beta}
+    DB_ALLOW_PUBLIC_KEY_RETRIEVAL: "true" # safe here: db has no port outside this network
+    SESSION_SECRET: ${SESSION_SECRET:?set it in .env.beta}
+    GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?set it in .env.beta}
+    PORT: 4000
+  init: true
+
+services:
+  app:
+    <<: *app
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${BETA_PORT:-4100}:4000" # this device only; the tunnel connects from here
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # Brings the database up to date, then exits. The app waits for it.
+  migrate:
+    <<: *app
+    command: ["node", "db/run-migrations.js"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set it in .env.beta}
+      MYSQL_DATABASE: argonauts
+      MYSQL_USER: argo
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set it in .env.beta}
+      TZ: UTC
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci --skip-log-bin
+    volumes:
+      - betadata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+volumes:
+  betadata:
