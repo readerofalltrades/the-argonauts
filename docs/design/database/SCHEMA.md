@@ -2,7 +2,7 @@
 
 [Project](../../PROJECT.md) · [Application rules](../DESIGN-DECISIONS.md) · [Migration instructions](../../setup/SETUP-Shared-Steps.md)
 
-MySQL 8.4 · 28 December 2026 · Through `014_calendar_deadlines.sql`
+MySQL 8.4 · 1 January 2027 · Through `015_session_accuracy.sql`
 
 A study plan is a personal `Event`. A timer is a `TimerPreset`. A work round is a `Session`. Several rounds can share a run ID. A login lives in `http_sessions`. The distinction matters when counting activity and when deleting a session.
 
@@ -79,6 +79,7 @@ The first column lists each table and its primary key. A question mark marks a n
 | `012_event_access.sql` | Groups work by member and event and defines timer eligibility. |
 | `013_event_runs.sql` | Adds `Event.had_deleted_work`, a deletion trigger and an open-run view. |
 | `014_calendar_deadlines.sql` | Defines eligible linked events and rebuilds calendar items with personal deadline markers. |
+| `015_session_accuracy.sql` | Rebuilds session facts with exact elapsed seconds and stops treating rounds without a run ID as open. Stored rows stay unchanged. |
 
 ## Views and checks
 
@@ -87,10 +88,10 @@ The first column lists each table and its primary key. A question mark marks a n
 | `v_event_list` | 003 | Creator, participant count and phase. The phase considers archive, draft, closed status, start and end in order. |
 | `v_calendar_items` | 014 | Combines private entries, live general intervals and personal deadlines. Computes reminders from the effective start. |
 | `v_event_invariant_violations` | 007 | Should return no rows. Flags general events without configuration and personal events without a creator participation row. |
-| `v_session_facts` | 010 | Joins the member and event, left joins the score, derives local date, hour and weekday, and zeros missing or revoked rewards. |
+| `v_session_facts` | 015 | Joins the member and event, left joins the score, derives exact elapsed seconds and local date, hour and weekday, and zeros missing or revoked rewards. |
 | `v_member_event_work` | 012 | Sums ended work seconds and counts ended and completed sessions per user and event. Join on both IDs. |
 | `v_timer_eligible_events` | 012 | Joined, active, unarchived events during their scheduled interval. Personal plans require ownership. Just focus has a separate path. |
-| `v_open_event_runs` | 013 | Identifies unfinished work for event changes and deadline settlement. See [known limitations](../../PROJECT.md#known-limitations) for older rounds. |
+| `v_open_event_runs` | 015 | Identifies unfinished work for event changes and deadline settlement. Ended rounds without a run ID, made before 009, are never open. |
 | `v_calendar_events` | 014 | Joined, dated, non-draft, unarchived events excluding Just focus. Personal plans require ownership and project the deadline as both endpoints. |
 
 Migration 004 checks general-event creation, personal deadlines, immutable creator and type, general configuration, valid category keys and personal participation. Migration 013 adds the seventh trigger, `trg_session_history_bd`. It records deleted session history so deleting Journal rows cannot unlock a schedule. These triggers do not calculate points, streaks or seasonal results. The services and repositories perform those writes.
@@ -98,7 +99,7 @@ Migration 004 checks general-event creation, personal deadlines, immutable creat
 ## Transactions and reporting
 
 - **Creation and removal.** The event transaction adds either general configuration or the creator’s membership. Removal locks the event and checks for sessions and the deleted-work flag. History leads to archival. A hard delete removes linked Calendar rows first, then cascades to participants, configuration, categories and event timers.
-- **Timing.** A unique key on member and generated active flag limits running sessions. Completed and early-ended rounds contribute to reports. The view derives elapsed seconds by rounding the stored completion ratio times planned seconds. Scoring and streaks use actual timestamps less pauses, so reports can differ slightly from exact work seconds.
+- **Timing.** A unique key on member and generated active flag limits running sessions. Completed and early-ended rounds contribute to reports. The view derives elapsed seconds from the end less the start and pauses, the same rule as scoring and streaks. The stored completion ratio keeps four decimals and is not used to rebuild seconds.
 - **Settlement.** The service locks the member and run, chooses the scoring season at settlement, then inserts one score per round. A waiting run can cross a season boundary. Verify that behaviour before a live rollover. Removing a preset nulls its session references. Removing a run nulls its score references. Detached scores remain in account totals and eligible rankings and no longer join to session reports.
 - **Ranking.** Current and all-time standings read ScoreRecord directly, filtering on eligibility and revocation before grouping by user. SQL `RANK()` precedes the friends filter. Closing a season locks the active row, inserts standings for all ranked members into LeaderboardEntry, closes the old season and inserts the new one in one transaction.
 - **Dates.** MySQL stores UTC timestamps. Migration 010 uses the saved IANA time zone for reporting and falls back to UTC+6 if conversion returns null. Streaks use the member’s local start date. Calendar converts the member’s local date bounds to UTC. Interval overlaps exclude touching endpoints. A deadline belongs to the day containing its instant.

@@ -115,3 +115,30 @@ test('the browser never gets pause lengths or the start time', () => {
   });
   assert.deepEqual(toClientSession(running({ pausedSeconds: 300 })).endsAt, minutesLater(65));
 });
+
+// Ends a session the way the service does, then shows it as the browser gets it.
+const endAfter = (session, seconds) => {
+  const now = new Date(session.startedAt.getTime() + seconds * 1000);
+  return toClientSession({ ...session, ...computeSessionEnd(session, now) });
+};
+
+test('an ended session reports the exact seconds worked, not a rebuilt ratio', () => {
+  const threeHours = running({ plannedSeconds: 180 * 60 });
+  const ended = endAfter(threeHours, 60);
+  assert.equal(ended.elapsedSeconds, 60);
+  assert.equal(Math.round(ended.completionRatio * ended.plannedSeconds), 59); // the old way
+  for (const seconds of [0, 1, 2, 4999, 10799]) {
+    assert.equal(endAfter(threeHours, seconds).elapsedSeconds, seconds);
+  }
+});
+
+test('elapsed time leaves out pauses and stops at the planned length', () => {
+  assert.equal(endAfter(running({ pausedSeconds: 300 }), 360).elapsedSeconds, 60);
+  assert.equal(endAfter(running({ pausedAt: minutesLater(30) }), 2400).elapsedSeconds, 1800);
+  assert.equal(endAfter(running({ pausedSeconds: 300 }), 99999).elapsedSeconds, 3600);
+});
+
+test('an ended session still hides its start time and pauses', () => {
+  const ended = endAfter(running({ pausedSeconds: 300, runId: '1' }), 360);
+  for (const key of ['startedAt', 'pausedAt', 'pausedSeconds', 'runId']) assert.equal(key in ended, false);
+});

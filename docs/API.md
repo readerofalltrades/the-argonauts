@@ -91,7 +91,7 @@ Standalone items require a trimmed title of 1–150 characters and an end after 
 | POST | `/sessions/:sessionId/stop` | Stop after an ended round, skipping the break and any remaining rounds. |
 | DELETE | `/sessions/:sessionId` | Remove all rounds of an ended run. Scores and earned streaks survive. |
 
-The timer state includes `serverNow`, `available`, `limits`, `events`, `selectedEventId`, `presets`, `activeSession` and `lastSession`. Eligible scheduled events include ongoing personal plans and joined general events. A running round past its deadline can appear as `finishing`. No new pause or round may start after cutoff. A paused round closes at cutoff and a running round can finish. See [timing and scoring](design/DESIGN-DECISIONS.md#session-tab).
+The timer state includes `serverNow`, `available`, `limits`, `events`, `selectedEventId`, `presets`, `activeSession` and `lastSession`. An ended session carries `elapsedSeconds`, its exact work time without pauses. Eligible scheduled events include ongoing personal plans and joined general events. A running round past its deadline can appear as `finishing`. No new pause or round may start after cutoff. A paused round closes at cutoff and a running round can finish. See [timing and scoring](design/DESIGN-DECISIONS.md#session-tab).
 
 The server determines the event from the preset. A second active session or an unavailable plan can return 409. The service returns 503 when a required setup record is missing. Check the [seed and migration steps](setup/SETUP-Shared-Steps.md).
 

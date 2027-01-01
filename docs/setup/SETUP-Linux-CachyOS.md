@@ -33,7 +33,7 @@ Use a compatible LTS release such as Node 24. For Node 22, use at least 22.13. T
 ## Start or update the project
 
 - **New checkout.** Follow the [shared installation steps](SETUP-Shared-Steps.md#fresh-installation) for the root environment file, OAuth origin, migrations and first seed. After signing in, complete [local administrator setup](SETUP-Shared-Steps.md#first-local-administrator) and seed again to enable Just focus.
-- **Existing checkout.** Follow the [upgrade steps](SETUP-Shared-Steps.md#upgrade-an-existing-checkout). After pulling, start Docker and run the commands below. The migration runner skips applied files and brings an older schema through 014.
+- **Existing checkout.** Follow the [upgrade steps](SETUP-Shared-Steps.md#upgrade-an-existing-checkout). After pulling, start Docker and run the commands below. The migration runner skips applied files and brings an older schema through 015.
 
 ```sh
 docker compose up -d --wait

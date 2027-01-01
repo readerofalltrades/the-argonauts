@@ -4,6 +4,8 @@ import { TIMER_EVENT_ID } from './configRepository.js';
 // Session columns from the schema diagram, plus planned_seconds (required by 001_init.sql for the
 // ratio), preset_id (005), the round columns (006) and the run and pause columns (009). The preset's name and break come from TimerPreset through the FK.
 // eventTitle is the planned event the session was for, or NULL for a plain timer session.
+// runEndedAt: a round with more to come also counts as ended once it is scored, or if it has no run
+// (made before 009, never scored). v_open_event_runs follows the same rule.
 const SESSION_COLUMNS = `
   CAST(s.session_id AS CHAR) AS sessionId,
   CAST(s.user_id AS CHAR)    AS userId,
@@ -22,9 +24,9 @@ const SESSION_COLUMNS = `
   s.paused_seconds   AS pausedSeconds,
   s.ended_at         AS endedAt,
   s.break_ends_at    AS breakEndsAt,
-  COALESCE(s.run_ended_at, CASE WHEN s.rep_number < s.rep_total AND EXISTS (
+  COALESCE(s.run_ended_at, CASE WHEN s.rep_number < s.rep_total AND (s.run_id IS NULL OR EXISTS (
     SELECT 1 FROM ScoreRecord sr WHERE sr.session_id = s.session_id
-  ) THEN s.ended_at END) AS runEndedAt,
+  )) THEN s.ended_at END) AS runEndedAt,
   s.planned_seconds  AS plannedSeconds,
   s.completion_ratio AS completionRatio`;
 

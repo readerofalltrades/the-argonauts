@@ -2,7 +2,7 @@
 
 The Argonauts is a CSE370 study planner. Members set private goals, join study events, record focused rounds and review their own activity. Friends can compare seasonal ranks without sharing journals or calendars.
 
-**Alpha · 28 December 2026 · M1–M5 integrated · MySQL migrations 001–014**
+**Alpha · 1 January 2027 · M1–M5 integrated · MySQL migrations 001–015**
 
 ## Start the application
 

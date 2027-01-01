@@ -1,6 +1,6 @@
 # The Argonauts
 
-Alpha · 28 December 2026 · Migrations 001–014
+Alpha · 1 January 2027 · Migrations 001–015
 
 The Argonauts helps students plan study time, record focused work and build a daily habit. A student can set a three-hour goal for an exam, complete a 25-minute timer, and see **25 of 180 minutes** on the plan, **1,500 points** added to their score and a qualifying day on their streak. On a second day in a row the same round earns 1,800. This example assumes a single completed round with no pauses and the default daily target.
 
@@ -56,7 +56,7 @@ The [development log](DEVELOPMENT-LOG.md) preserves the earlier decisions. See [
 ## Remaining work
 
 - **Progression.** EXP and levels are left out of the lab version. New awards set `exp_awarded` to zero, and Statistics shows score instead. Decide later whether to add EXP and levels on top of the score.
-- **Review findings.** M6 is on hold. Track legacy runs, profile refresh timing, timer totals, elapsed-time precision and local dates in [known limitations](#known-limitations).
+- **Review findings.** M6 is on hold. Track profile refresh timing, timer totals and local dates in [known limitations](#known-limitations).
 - **Score administration.** Define how an administrator revokes a score, including the treatment of existing season snapshots and records whose sessions were deleted. No correction endpoint exists.
 - **Verification.** Rehearse a populated season rollover, check a real local midnight and test access with two authorized accounts on a disposable database. Check open runs across a season boundary. No final submission or Alpha sign-off is recorded.
 
@@ -90,10 +90,8 @@ If the shell passes the wildcard literally, use `node --test server/src/tests`. 
 
 | Observation | Evidence and impact |
 | --- | --- |
-| Old repeated runs | An adapted 013 view test classified earlier rounds of a finished pre-009 run with null run IDs as open. This can block event operations if matching history exists. Live impact is unknown. |
 | Profile refresh | Score and streak settle expired work before reading. Parallel Journal and chart reads can precede settlement. Refresh after the run closes. |
 | Planned timer total | The preview includes a break after every round. Three 25-minute rounds show 90 minutes with five-minute breaks, while two actual breaks give 85 minutes. |
-| Elapsed time | Reports reconstruct seconds from a four-decimal completion ratio. An early stop at 60 seconds of a 180-minute preset can display 59 seconds. Awards use elapsed timestamps minus pauses. |
 | Local time | Last session uses the browser zone. Calendar’s Today indicator can remain stale across midnight. Date defaults for a historically skipped local day can fail. |
 
 These findings remain open. See [design decisions](design/DESIGN-DECISIONS.md) for current behavior.
@@ -169,6 +167,7 @@ db/                           Database schema, initial data, and setup tools
     012_event_access.sql      Aggregates member work and lists eligible event timers
     013_event_runs.sql        Preserves work history and identifies open runs
     014_calendar_deadlines.sql Derives eligible links and personal deadline markers
+    015_session_accuracy.sql  Reports exact work time and closes rounds from before runs existed
 ```
 
 ### Web client

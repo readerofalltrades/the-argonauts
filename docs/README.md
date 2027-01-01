@@ -17,7 +17,7 @@ Start with [the project guide](PROJECT.md) for the nine features and their owner
 | [Web client](CLIENT.md) | Screen routes, controls, local time and responsive behavior |
 | [API](API.md) | Methods, inputs, responses, permissions and conflicts |
 | [Design decisions](design/DESIGN-DECISIONS.md) | Events, calendar, timer transitions, score examples, streaks and ranks |
-| [Database](design/database/SCHEMA.md) | ER diagram, table dictionary, migrations 001–014, views and transactions |
+| [Database](design/database/SCHEMA.md) | ER diagram, table dictionary, migrations 001–015, views and transactions |
 | [Development log](DEVELOPMENT-LOG.md) | Chronological decisions, including rules replaced later |
 | [Interface drafts](design/mockups/ARGONAUTS-MASTER-DOCUMENTATION.md) | Original concept images, retained as design history |
 
