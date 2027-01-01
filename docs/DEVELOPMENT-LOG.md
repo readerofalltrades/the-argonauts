@@ -2,9 +2,9 @@
 
 Alpha 0.0
 
-30 October – 28 December 2026 · [Current project guide](PROJECT.md) · [Database changes](design/database/SCHEMA.md)
+30 October 2026 – 1 January 2027 · [Current project guide](PROJECT.md) · [Database changes](design/database/SCHEMA.md)
 
-Entries describe the decisions in effect at the time. For the current rules, see [Design decisions](design/DESIGN-DECISIONS.md). Entries 1–122 cover kickoff through Events. The dated note records the social features between handoffs. Entries 123–164 follow Sudip’s work through PR #9. Entry 165 describes a separate local branch. Entries 166–168 record later changes. See [integration through M5](#integration-through-m5) for the current snapshot.
+Entries describe the decisions in effect at the time. For the current rules, see [Design decisions](design/DESIGN-DECISIONS.md). Entries 1–122 cover kickoff through Events. The dated note records the social features between handoffs. Entries 123–164 follow Sudip’s work through PR #9. Entry 165 describes a separate local branch. Entries 166–168 record later changes. See [integration through M5](#integration-through-m5) for the 28 December snapshot and [after the course](#after-the-course) for later work.
 
 ## Project kickoff
 
@@ -467,8 +467,6 @@ At that point EXP, levels, score corrections and event scoring policy remained o
 
 **26–28 December 2026** · The following entries describe the work verified against the integrated source. [Verification](PROJECT.md#verification-record) distinguishes offline results from the remaining live checks.
 
-169. **Isolated the demonstration history.** The 90-day generator exercises 25 profiles and two seasons. A separate MySQL volume protects normal account history. The fixed preview produced 2,006 rounds. The reported demo load produced 2,009 at a different reference time.
-
 170. **M1 · Event access.** Kishan’s Events now validates personal goals, restricts participant lists and shows each member their own progress. Migration 012 separates member totals from timer eligibility so a roster never exposes someone else’s work.
 
 171. **M2 · Joined event timers.** Extended Sudip’s session flow to joined general events so members can use their own presets under the existing pause, streak and reward rules. The deadline scan settles unfinished work. Migration 013 preserves history after Journal deletion and identifies open runs for event controls.
@@ -481,9 +479,22 @@ At that point EXP, levels, score corrections and event scoring policy remained o
 
 175. **M7 · Documentation.** Updated the feature guides, schema, API, setup and data records against the integrated M5 source. M6 remains on hold. Logged session blocks in Calendar are committed for Beta. The faculty report is a separate deliverable.
 
+## After the course
+
+**1 January 2027** · The coursework has been submitted. Sudip and Kishan continue The Argonauts as an independent project.
+
+176. **Corrected elapsed time.** Migration 015 calculates work time in seconds from the start, end and paused time instead of rebuilding it from the rounded completion ratio. The server sends the same value to the Timer page. _The ratio keeps four decimals, so 60 seconds of a three-hour plan came back as 59._
+
+177. **Closed old repeated rounds.** Rounds saved before migration 009 have no run identifier. They no longer count as open event runs, and the timer treats them as finished. _Old history should not look like an active timer._
+
+178. **Packaged the beta.** Docker Compose runs the built client and API in one container, applies the migrations, and keeps a separate MySQL database. _Beta accounts stay apart from development data, and the setup can move to another computer._
+
+179. **Opened the beta over HTTPS.** Tailscale Funnel gives testers a public link while the database has no port outside Docker. Google sign-in uses a separate client for the beta. _Testers need only a browser._
+
 ## Sources
 
 - Kishan’s original CSE370 project specification, build log and repository documentation through phase 26.
 - Sudip Saha’s initial timer handoff at `6c4232b` and his development log for 15–16 December, including the PR #8 and PR #9 notes.
 - The route, component, repository, test and migration files present on 16 December. Merge dates and commit identifiers come from the team’s records.
 - Integrated 28 December snapshot, migrations 012–014, offline checks and the team’s 26 December import record.
+- Session fixes at `2702da7`, merged in PR #12 at `0df56a8`, and the beta setup at `4ec00ac` on `feature/beta-hosting`.
